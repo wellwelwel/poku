@@ -14,14 +14,12 @@ const retryInsideCapture = async (
   callback: () => unknown | Promise<unknown>
 ): Promise<void> => {
   let lastFailure: unknown;
-  let lastError: unknown;
   let hasError = false;
 
   const runAttempt = async () => {
     try {
       await callback();
     } catch (error) {
-      lastError = error;
       hasError = true;
       throw error;
     }
@@ -45,7 +43,7 @@ const retryInsideCapture = async (
 
   failCurrentScope(lastFailure);
 
-  if (hasError) throw lastError;
+  if (hasError) throw lastFailure;
 };
 
 export const retry = async (

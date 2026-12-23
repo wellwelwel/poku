@@ -320,6 +320,34 @@ await describe('Plugin assertion capture', async () => {
     nodeAssert.strictEqual(process.exitCode, previousExitCode);
   });
 
+  await it('stops at an exhausted retry with the error of its final attempt', async () => {
+    const previousExitCode = process.exitCode;
+
+    let attempts = 0;
+    let continued = false;
+
+    const result = await captureAssertions(async () => {
+      await retry(2, async () => {
+        attempts++;
+
+        if (attempts === 1) throw new Error('discarded attempt');
+
+        await it('final attempt', () => {
+          assert.strictEqual(1, 2);
+        });
+      });
+
+      continued = true;
+    });
+
+    if (result.status !== 'failed')
+      throw new Error('Expected a failed capture');
+
+    nodeAssert.ok(result.error instanceof AssertionError);
+    nodeAssert.strictEqual(continued, false);
+    nodeAssert.strictEqual(process.exitCode, previousExitCode);
+  });
+
   await it('reports only what failed before the capture ended', async () => {
     const originalFailure = GLOBAL.reporter.onAssertionFailure;
     const previousExitCode = process.exitCode;
