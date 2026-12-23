@@ -13,6 +13,7 @@ import {
 import { results } from '../../configs/results.js';
 import { hrtimeToMs } from '../../parsers/time.js';
 import { runTests } from '../../services/run-tests.js';
+import { runTotals } from '../../services/run-totals.js';
 import { exit } from '../helpers/exit.js';
 import { listFiles } from '../helpers/list-files.js';
 
@@ -95,7 +96,7 @@ const run = async (
   timespan.duration = total;
   timespan.finished = new Date();
 
-  if (showLogs) GLOBAL.reporter.onRunResult({ code, timespan, results });
+  if (showLogs) GLOBAL.reporter.onRunResult(runTotals(code));
 
   if (!GLOBAL.configs.noExit) exit(code, GLOBAL.configs.quiet);
 

@@ -8,14 +8,17 @@ import { inspectPoku } from '../../src/modules/plugins.js';
 
 skipUnlessBuilt();
 
-const runInProcess = (command: string) =>
+const runInLibBuild = (command: string) =>
   inspectPoku({
     bin: 'lib/bin/index.js',
-    command: `--isolation=none ${command}`,
+    command,
     spawnOptions: {
       cwd: 'test/__fixtures__/e2e/lib-build/in-process-bundles',
     },
   });
+
+const runInProcess = (command: string) =>
+  runInLibBuild(`--isolation=none ${command}`);
 
 await describe('CommonJS and ESM bundles in the same process', async () => {
   await it('leave assertions to the default reporter when the configured one has no assertion hooks', async () => {
@@ -49,6 +52,19 @@ await describe('CommonJS and ESM bundles in the same process', async () => {
         'run passed file: captured-later-cjs.test.mjs',
       ],
       'A bundle loaded after the first capture needs to hold back its events too'
+    );
+  });
+
+  await it('print a CommonJS failure that happens after an ESM nested run', async () => {
+    const { exitCode, stdout } = await runInLibBuild(
+      'failure-after-nested-run.test.mjs'
+    );
+
+    assert.strictEqual(exitCode, 1, 'The failing file needs to exit with 1');
+    assert.match(
+      stripAnsi(stdout),
+      /✘ CommonJS failure/,
+      'The reporter of the nested run must not hide the failure'
     );
   });
 });

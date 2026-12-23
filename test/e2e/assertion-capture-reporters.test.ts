@@ -104,6 +104,20 @@ await describe('Reporter events inside an assertion capture', async () => {
     });
   }
 
+  await it('keep the totals that a captured run had when it ended', async () => {
+    const { stdout } = await runScript('captured-run-totals.ts');
+
+    assert.deepStrictEqual(
+      receivedEvents(stdout),
+      [
+        'later run passed file: second.test.ts',
+        'totals: 1 passed, own time: true',
+        'totals: 1 passed, own time: true',
+      ],
+      'A run that happens before the report must not change the totals'
+    );
+  });
+
   await it('leave out the calls and changes that a plugin makes on the reporter of a captured run', async () => {
     const { stdout } = await runScript('captured-run-plugin.ts');
 

@@ -5,16 +5,13 @@ import {
   deferToCapture,
   peekAssertionCapture,
 } from '../configs/assertion-capture.js';
-import {
-  GLOBAL,
-  initialReporter,
-  inProcessReporters,
-} from '../configs/poku.js';
+import { initialReporter, inProcessReporters } from '../configs/poku.js';
 import { peekRetryContext } from '../configs/retry.js';
 import { holdBackInsideCaptures } from './assertion-capture.js';
 
 const assertProcessor = () => {
-  const { reporter } = GLOBAL;
+  const reporter =
+    inProcessReporters[inProcessReporters.length - 1] ?? initialReporter;
 
   const reporterFor = (event: 'onAssertionSuccess' | 'onAssertionFailure') => {
     const activeReporter =
