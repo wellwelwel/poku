@@ -1,11 +1,10 @@
 import type { RetryConfig, RetryContext } from '../../@types/retry.js';
 import { peekAssertionCapture } from '../../configs/assertion-capture.js';
-import { errorHoist, GLOBAL } from '../../configs/poku.js';
+import { errorHoist } from '../../configs/error-hoist.js';
+import { GLOBAL } from '../../configs/poku.js';
 import { retryContext } from '../../configs/retry.js';
-import {
-  captureAssertions,
-  failCurrentScope,
-} from '../../services/assertion-capture.js';
+import { captureAssertions } from '../../services/assertion-capture.js';
+import { failCurrentScope } from '../../services/failures.js';
 import { sleep } from './wait-for.js';
 
 const retryInsideCapture = async (
@@ -65,9 +64,6 @@ export const retry = async (
 
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const context: RetryContext = {
-      attempts,
-      currentAttempt: attempt,
-      delay,
       failed: false,
       hoisted: false,
       failures: 0,

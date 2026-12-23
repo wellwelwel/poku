@@ -1,12 +1,8 @@
 import { env } from 'node:process';
 import { describe, it, retry } from '../../../../src/modules/index.js';
 import { captureAssertions } from '../../../../src/modules/plugins.js';
-import {
-  failAssertion,
-  failSuite,
-  insideTest,
-  leaveUncaughtError,
-} from './failures.js';
+import { failAssertion, failSuite, leaveUncaughtError } from './failures.js';
+import { insideTest } from './inside-test.js';
 
 const { CAPTURE_SCENARIO: scenario = '' } = env;
 

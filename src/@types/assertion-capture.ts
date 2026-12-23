@@ -1,4 +1,4 @@
-import type { errorHoist } from '../configs/poku.js';
+import type { ErrorHoist } from './error-hoist.js';
 
 export type AssertionCaptureContext = {
   bind: <Receiver, Arguments extends unknown[], Result>(
@@ -18,6 +18,6 @@ export type AssertionCaptureState = {
   parent: AssertionCaptureState | undefined;
   closed: boolean;
   error: unknown;
-  errorHoist: typeof errorHoist;
+  errorHoist: ErrorHoist;
   reports: Array<() => void>;
 };

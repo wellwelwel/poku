@@ -3,21 +3,19 @@ import type { ScopeHook } from '../../@types/plugin.js';
 import type { TestCb } from '../../@types/poku.js';
 import process from 'node:process';
 import { each } from '../../configs/each.js';
-import { indentation } from '../../configs/indentation.js';
 import {
   errorHoist,
-  GLOBAL,
   isInsideDescribe,
   peekErrorHoist,
-} from '../../configs/poku.js';
+} from '../../configs/error-hoist.js';
+import { indentation } from '../../configs/indentation.js';
+import { GLOBAL } from '../../configs/poku.js';
 import { failCurrentRetry, peekRetryContext } from '../../configs/retry.js';
 import { hasOnly } from '../../parsers/get-arg.js';
 import { getCallback, getTitle } from '../../parsers/get-test-args.js';
 import { hrtimeToMs } from '../../parsers/time.js';
-import {
-  failCurrentScope,
-  reportNativeError,
-} from '../../services/assertion-capture.js';
+import { failCurrentScope } from '../../services/failures.js';
+import { reportNativeError } from '../../services/hold-back.js';
 import {
   addUncaughtErrorListener,
   removeUncaughtErrorListener,

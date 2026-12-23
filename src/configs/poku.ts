@@ -9,11 +9,6 @@ import { env } from 'node:process';
 import { envToRegExp } from '../parsers/escape-regexp.js';
 import { getRuntime } from '../parsers/get-runtime.js';
 import { reporter } from '../services/reporter.js';
-import {
-  assertionCapture,
-  peekAssertionCapture,
-  peekOriginCapture,
-} from './assertion-capture.js';
 import { cwd } from './cwd.js';
 import { getSharedState } from './shared-state.js';
 
@@ -25,12 +20,6 @@ export const timespan = getSharedState<Timespan>('timespan', {
   started: undefined!,
   finished: undefined!,
   duration: 0,
-});
-
-export const errorHoist = getSharedState('errorHoist', {
-  depth: 0,
-  failed: false,
-  failures: 0,
 });
 
 export const VERSION = '0.0.0-placeholder';
@@ -81,19 +70,3 @@ export const inProcessReporters = getSharedState<ReturnType<ReporterPlugin>[]>(
   'inProcessReporters',
   []
 );
-
-export const peekErrorHoist = (): typeof errorHoist => {
-  if (!assertionCapture.storage) return errorHoist;
-
-  return peekAssertionCapture()?.errorHoist ?? errorHoist;
-};
-
-export const isInsideDescribe = (): boolean => {
-  if (errorHoist.depth > 0) return true;
-
-  let capture = peekOriginCapture();
-
-  while (capture?.errorHoist.depth === 0) capture = capture.parent;
-
-  return capture !== undefined;
-};

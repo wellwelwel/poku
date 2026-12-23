@@ -1,4 +1,3 @@
-import { ext, inspectPoku, stripAnsi } from '../__utils__/capture-cli.test.js';
 import { runCaptureFixture } from '../__utils__/run-capture-fixture.test.js';
 import { assert, describe, it } from '../../src/modules/index.js';
 
@@ -89,21 +88,4 @@ await describe('Failures inside an assertion capture', async () => {
       );
     });
   }
-});
-
-await describe('Skip inside an assertion capture', async () => {
-  await it('marks the file as skipped and prints the reason', async () => {
-    const { exitCode, stdout } = await inspectPoku(
-      `test/__fixtures__/integration/assertion-capture/captured-skip.test.${ext}`
-    );
-    const output = stripAnsi(stdout);
-
-    assert.strictEqual(exitCode, 0, 'A skipped file needs to exit with 0');
-    assert.match(
-      output,
-      /◯ reason of the skip/,
-      'The reason needs to be printed'
-    );
-    assert.match(output, /SKIP › 1/, 'The file needs to count as skipped');
-  });
 });

@@ -20,7 +20,7 @@ await describe('Assertion capture with test and retry scopes', async () => {
     ]) {
       await it(`${scenario} with ${isolation} isolation`, async () => {
         const result = await inspectPoku(
-          `test/__fixtures__/integration/assertion-capture/nested-scopes.test.${ext} --debug --isolation=${isolation}`,
+          `test/__fixtures__/e2e/assertion-capture/nested-scopes.test.${ext} --debug --isolation=${isolation}`,
           { env: { ...process.env, CAPTURE_SCENARIO: scenario } }
         );
         const output =

@@ -1,7 +1,7 @@
 import { strict as nodeAssert } from 'node:assert';
 import { once } from 'node:events';
 import process from 'node:process';
-import { assert, describe, it } from '../../../../src/modules/index.js';
+import { assert, describe } from '../../../../src/modules/index.js';
 
 export const failAssertion = () => {
   assert.strictEqual(1, 2, 'failed assertion');
@@ -23,9 +23,3 @@ export const leaveUncaughtError = async () => {
   setTimeout(throwNativeError);
   await uncaughtError;
 };
-
-export const insideTest = (callback: () => unknown) =>
-  describe('enclosing suite', () =>
-    it('enclosing test', async () => {
-      await callback();
-    }));

@@ -7,7 +7,7 @@ export const runCaptureFixture = async (
   env: Record<string, string>
 ) => {
   const { exitCode, stdout, stderr } = await inspectPoku(
-    `test/__fixtures__/integration/assertion-capture/${fixture}.test.${ext} --debug --isolation=${isolation}`,
+    `test/__fixtures__/e2e/assertion-capture/${fixture}.test.${ext} --debug --isolation=${isolation}`,
     { env: { ...process.env, ...env } }
   );
   const fileOutput = stdout.slice(stdout.indexOf(`${fixture}.test`));
