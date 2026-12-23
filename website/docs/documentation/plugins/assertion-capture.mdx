@@ -37,7 +37,7 @@ Captured failures remain failures even if the callback catches the assertion err
 
 ## Reporter Events
 
-The [reporter](/docs/documentation/plugins/reporters) receives the events of a capture only when `report()` replays them, in their original order. This covers assertions, `it()` and `test()` with their modifiers, `retry()` attempts, and the file results of a `poku()` call made inside the capture. The test files of that call run outside the capture: their failures count toward the run and, with `isolation: 'none'`, their events reach the reporter as they happen.
+The [reporter](/docs/documentation/plugins/reporters) receives the events of a capture only when `report()` replays them, in their original order. This covers assertions, `it()` and `test()` with their modifiers, `retry()` attempts, and the run and file events of a `poku()` call made inside the capture. The test files of that call run outside the capture: their failures count toward the run and, with `isolation: 'none'`, their tests and assertions reach the reporter as they happen.
 
 A capture never changes the reporter object, so class instances and frozen objects work like any other reporter. Hooks that your code calls directly on a reporter, such as the one in the [plugin context](/docs/documentation/plugins/creating-plugins#plugincontext), run immediately.
 
