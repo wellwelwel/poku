@@ -8,6 +8,29 @@ const run = (scenario: string, isolation: string, failure = '') =>
     CAPTURE_FAILURE: failure,
   });
 
+const matchDirectRun = async (
+  direct: string,
+  reported: string,
+  isolation: string,
+  failure: string
+) => {
+  const [expected, actual] = await Promise.all([
+    run(direct, isolation, failure),
+    run(reported, isolation, failure),
+  ]);
+
+  assert.match(
+    expected.events.join('\n'),
+    /● enclosing suite \[fail\]/,
+    'A direct run needs to show the failure'
+  );
+  assert.deepStrictEqual(
+    actual,
+    expected,
+    'A reported capture needs to have the result of a direct run'
+  );
+};
+
 await describe('Failures inside an assertion capture', async () => {
   for (const isolation of ['process', 'none']) {
     for (const { failure, description } of [
@@ -36,23 +59,16 @@ await describe('Failures inside an assertion capture', async () => {
         description: 'a retry that comes before a test',
       },
     ]) {
-      await it(`from ${description} match a direct run when reported with ${isolation} isolation`, async () => {
-        const [direct, reported] = await Promise.all([
-          run('direct', isolation, failure),
-          run('report', isolation, failure),
-        ]);
+      await it(`from ${description} match a direct run when reported with ${isolation} isolation`, () =>
+        matchDirectRun('direct', 'report', isolation, failure));
+    }
 
-        assert.match(
-          direct.events.join('\n'),
-          /● enclosing suite \[fail\]/,
-          'A direct run needs to show the failure'
-        );
-        assert.deepStrictEqual(
-          reported,
-          direct,
-          'A reported capture needs to have the result of a direct run'
-        );
-      });
+    for (const { failure, description } of [
+      { failure: 'suite-assertion', description: 'a suite' },
+      { failure: 'nested-suite', description: 'a suite in a suite' },
+    ]) {
+      await it(`from ${description} match a direct run when reported inside a retry with ${isolation} isolation`, () =>
+        matchDirectRun('direct-retry', 'report-retry', isolation, failure));
     }
 
     await it(`leave no trace when discarded with ${isolation} isolation`, async () => {

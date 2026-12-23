@@ -10,6 +10,7 @@ import { envToRegExp } from '../parsers/escape-regexp.js';
 import { getRuntime } from '../parsers/get-runtime.js';
 import { reporter } from '../services/reporter.js';
 import {
+  assertionCapture,
   peekAssertionCapture,
   peekOriginCapture,
 } from './assertion-capture.js';
@@ -29,6 +30,7 @@ export const timespan = getSharedState<Timespan>('timespan', {
 export const errorHoist = getSharedState('errorHoist', {
   depth: 0,
   failed: false,
+  failures: 0,
 });
 
 export const VERSION = '0.0.0-placeholder';
@@ -80,8 +82,11 @@ export const inProcessReporters = getSharedState<ReturnType<ReporterPlugin>[]>(
   []
 );
 
-export const peekErrorHoist = (): typeof errorHoist =>
-  peekAssertionCapture()?.errorHoist ?? errorHoist;
+export const peekErrorHoist = (): typeof errorHoist => {
+  if (!assertionCapture.storage) return errorHoist;
+
+  return peekAssertionCapture()?.errorHoist ?? errorHoist;
+};
 
 export const isInsideDescribe = (): boolean => {
   if (errorHoist.depth > 0) return true;

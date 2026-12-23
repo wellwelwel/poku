@@ -72,6 +72,7 @@ export const retry = async (
       delay,
       failed: false,
       hoisted: false,
+      failures: 0,
     };
 
     stack.push(context);

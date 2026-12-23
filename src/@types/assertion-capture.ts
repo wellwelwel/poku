@@ -17,7 +17,6 @@ export type AssertionCaptureResult<Value> = AssertionCaptureOutcome<Value> & {
 export type AssertionCaptureState = {
   parent: AssertionCaptureState | undefined;
   closed: boolean;
-  failures: number;
   error: unknown;
   errorHoist: typeof errorHoist;
   reports: Array<() => void>;

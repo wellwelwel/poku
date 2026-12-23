@@ -8,10 +8,13 @@ export const retryContext = getSharedState<{
   stack: null,
 });
 
-export const peekRetryContext = (): RetryContext | undefined =>
-  peekAssertionCapture()
-    ? undefined
-    : retryContext.stack?.[retryContext.stack.length - 1];
+export const peekRetryContext = (): RetryContext | undefined => {
+  const { stack } = retryContext;
+
+  if (!stack || peekAssertionCapture()) return undefined;
+
+  return stack[stack.length - 1];
+};
 
 export const failCurrentRetry = (): boolean => {
   const context = peekRetryContext();

@@ -99,6 +99,25 @@ await describe('Code around an assertion capture', async () => {
         events: insideTest(['↻ Retry 1/1', ...failedSuite], 'fail'),
       },
       {
+        scenario: 'retry-suite',
+        description:
+          'fails the suite of an attempt that reports a failure and passes the next one',
+        exitCode: 0,
+        events: [
+          '↻ Retry 1/2',
+          '◌ enclosing suite',
+          '◌ enclosing test',
+          '◌ captured test',
+          '✘ failed assertion [fail]',
+          '● captured test [fail]',
+          '● enclosing test [success]',
+          '● enclosing suite [fail]',
+          '↻ Retry 2/2',
+          ...insideTest([], 'success'),
+          '✔ Retry succeeded [success]',
+        ],
+      },
+      {
         scenario: 'after-failure-discard',
         description: 'keeps an earlier failure when a capture is discarded',
         exitCode: 1,

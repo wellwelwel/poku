@@ -148,6 +148,19 @@ const scenarios: Record<string, () => unknown> = {
     insideTest(() => retry(2, () => captureAssertions(failSuite))),
   'retry-recover': () => insideTest(recoverReportedSuite),
   'retry-exhaust': () => insideTest(() => retry(1, reportFailedSuite)),
+  'retry-suite': () => {
+    let attempts = 0;
+
+    return retry(2, () => {
+      attempts++;
+
+      return insideTest(() =>
+        attempts === 1
+          ? reportCapture(() => it('captured test', failAssertion))
+          : undefined
+      );
+    });
+  },
   'after-failure-discard': () =>
     insideTest(async () => {
       failSuite();

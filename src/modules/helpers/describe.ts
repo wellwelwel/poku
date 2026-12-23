@@ -4,7 +4,7 @@ import process from 'node:process';
 import { peekAssertionCapture } from '../../configs/assertion-capture.js';
 import { indentation } from '../../configs/indentation.js';
 import { GLOBAL, peekErrorHoist } from '../../configs/poku.js';
-import { failCurrentRetry } from '../../configs/retry.js';
+import { failCurrentRetry, peekRetryContext } from '../../configs/retry.js';
 import { checkNoOnly } from '../../parsers/callback.js';
 import { hasOnly } from '../../parsers/get-arg.js';
 import { getCallback, getTitle } from '../../parsers/get-test-args.js';
@@ -45,8 +45,8 @@ export const describeBase = async (
   }
 
   const scopeHoist = peekErrorHoist();
-  const enclosingCapture = peekAssertionCapture();
-  const initialFailures = enclosingCapture?.failures;
+  const failureScope = peekRetryContext() ?? scopeHoist;
+  const initialFailures = failureScope.failures;
   const initialExitCode = process.exitCode;
 
   let success = true;
@@ -81,7 +81,7 @@ export const describeBase = async (
     scopeHoist.depth--;
 
     if (process.exitCode !== initialExitCode) success = false;
-    if (enclosingCapture?.failures !== initialFailures) success = false;
+    if (failureScope.failures !== initialFailures) success = false;
     if (!success) failCurrentRetry();
   }
 

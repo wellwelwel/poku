@@ -39,12 +39,15 @@ const discard = async (run: () => unknown) => {
   nodeAssert.strictEqual(status, 'failed');
 };
 
+const report = async () => {
+  (await captureAssertions(failures[failure])).report();
+};
+
 const scenarios: Record<string, () => unknown> = {
   direct: () => insideTest(failures[failure]),
-  report: () =>
-    insideTest(async () => {
-      (await captureAssertions(failures[failure])).report();
-    }),
+  report: () => insideTest(report),
+  'direct-retry': () => retry(1, () => insideTest(failures[failure])),
+  'report-retry': () => retry(1, () => insideTest(report)),
   empty: async () => {
     for (const _ of Object.values(failures)) await insideTest(() => {});
   },
