@@ -4,7 +4,12 @@ import type { TestCb } from '../../@types/poku.js';
 import process from 'node:process';
 import { each } from '../../configs/each.js';
 import { indentation } from '../../configs/indentation.js';
-import { errorHoist, GLOBAL, peekErrorHoist } from '../../configs/poku.js';
+import {
+  errorHoist,
+  GLOBAL,
+  isInsideDescribe,
+  peekErrorHoist,
+} from '../../configs/poku.js';
 import { failCurrentRetry, peekRetryContext } from '../../configs/retry.js';
 import { hasOnly } from '../../parsers/get-arg.js';
 import { getCallback, getTitle } from '../../parsers/get-test-args.js';
@@ -95,7 +100,7 @@ export const itBase = async (
           }
 
           const scopeHoist = peekErrorHoist();
-          const insideDescribe = scopeHoist.depth > 0;
+          const insideDescribe = isInsideDescribe();
 
           if (insideDescribe) scopeHoist.failed = false;
           else addUncaughtErrorListener(recordFailure);

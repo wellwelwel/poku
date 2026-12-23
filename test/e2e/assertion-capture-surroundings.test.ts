@@ -56,6 +56,31 @@ await describe('Code around an assertion capture', async () => {
         ),
       },
       {
+        scenario: 'suite-ends-first',
+        description:
+          'fails a captured test with an uncaught error when the suite around it ends first',
+        exitCode: 1,
+        events: [
+          '◌ enclosing suite',
+          '● enclosing suite [success]',
+          '◌ captured test',
+          '● captured test [fail]',
+        ],
+      },
+      {
+        scenario: 'suite-starts-later',
+        description:
+          'fails a captured test with a failed suite when the suite around it starts later',
+        exitCode: 1,
+        events: [
+          '◌ enclosing suite',
+          '◌ captured test',
+          ...failedSuite,
+          '● captured test [fail]',
+          '● enclosing suite [fail]',
+        ],
+      },
+      {
         scenario: 'retry-discard',
         description: 'does not repeat an attempt that discards a failure',
         exitCode: 0,
@@ -99,6 +124,63 @@ await describe('Code around an assertion capture', async () => {
         description: 'fails with a suite that outlives its capture',
         exitCode: 1,
         events: insideTest(failedSuite, 'fail'),
+      },
+      {
+        scenario: 'outliving-suite-tests',
+        description: 'fails the tests of a suite that outlives its capture',
+        exitCode: 1,
+        events: [
+          '◌ suite',
+          '◌ late test',
+          ...failedSuite,
+          '● late test [fail]',
+          '◌ late captured test',
+          ...failedSuite,
+          '● late captured test [fail]',
+          '● suite [fail]',
+        ],
+      },
+      {
+        scenario: 'outliving-suite-retry',
+        description:
+          'passes when a retry recovers in a suite that outlives its capture',
+        exitCode: 0,
+        events: [
+          '◌ suite',
+          '◌ late test',
+          ...recoveredRetry,
+          '● late test [success]',
+          '● suite [success]',
+        ],
+      },
+      {
+        scenario: 'outliving-test',
+        description:
+          'fails a test that outlives its capture with an uncaught error',
+        exitCode: 1,
+        events: [
+          '◌ suite',
+          '◌ late test',
+          '● late test [fail]',
+          '● suite [fail]',
+        ],
+      },
+      {
+        scenario: 'outliving-suite-report',
+        description:
+          'does not blame the test that reports a capture for a suite that outlives it',
+        exitCode: 1,
+        events: [
+          '◌ enclosing suite',
+          '◌ enclosing test',
+          '✘ failed assertion [fail]',
+          '● suite [fail]',
+          '● enclosing test [fail]',
+          '◌ reporting test',
+          '◌ suite',
+          '● reporting test [success]',
+          '● enclosing suite [fail]',
+        ],
       },
     ]) {
       await it(`${description} with ${isolation} isolation`, async () => {

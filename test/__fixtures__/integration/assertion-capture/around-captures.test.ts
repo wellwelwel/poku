@@ -13,9 +13,11 @@ const { CAPTURE_SCENARIO: scenario = '' } = env;
 const captureUncaughtError = () =>
   captureAssertions(() => it('captured test', leaveUncaughtError));
 
-const reportFailedSuite = async () => {
-  (await captureAssertions(failSuite)).report();
+const reportCapture = async (run: () => unknown) => {
+  (await captureAssertions(run)).report();
 };
+
+const reportFailedSuite = () => reportCapture(failSuite);
 
 const recoverReportedSuite = () => {
   let attempts = 0;
@@ -48,6 +50,46 @@ const besideOpenCapture = async (
   await capture;
 };
 
+const captureLateWork = async (
+  start: (open: Promise<void>) => Promise<void>
+) => {
+  let work!: Promise<void>;
+
+  const { open, close } = keepOpen();
+  const { report } = await captureAssertions(() => {
+    work = start(open);
+  });
+
+  const finish = () => {
+    close();
+
+    return work;
+  };
+
+  return { report, finish };
+};
+
+const outliveCapture = async (
+  start: (open: Promise<void>) => Promise<void>
+) => {
+  const { report, finish } = await captureLateWork(start);
+
+  report();
+  await finish();
+};
+
+const lateSuite = (callback: () => unknown) => (open: Promise<void>) =>
+  describe('suite', async () => {
+    await open;
+    await callback();
+  });
+
+const lateTest = (callback: () => unknown) => (open: Promise<void>) =>
+  it('late test', async () => {
+    await open;
+    await callback();
+  });
+
 const scenarios: Record<string, () => unknown> = {
   'beside-retry': () =>
     besideOpenCapture(
@@ -75,6 +117,33 @@ const scenarios: Record<string, () => unknown> = {
     insideTest(async () => {
       (await captureUncaughtError()).report();
     }),
+  'suite-ends-first': async () => {
+    const { open, close } = keepOpen();
+
+    let capture!: ReturnType<typeof captureAssertions>;
+
+    describe('enclosing suite', () => {
+      capture = captureAssertions(async () => {
+        await open;
+        await it('captured test', leaveUncaughtError);
+      });
+    });
+
+    close();
+    (await capture).report();
+  },
+  'suite-starts-later': async () => {
+    const { open, close } = keepOpen();
+    const capture = captureAssertions(async () => {
+      await open;
+      await it('captured test', failSuite);
+    });
+
+    await describe('enclosing suite', async () => {
+      close();
+      (await capture).report();
+    });
+  },
   'retry-discard': () =>
     insideTest(() => retry(2, () => captureAssertions(failSuite))),
   'retry-recover': () => insideTest(recoverReportedSuite),
@@ -95,20 +164,32 @@ const scenarios: Record<string, () => unknown> = {
       (await captureAssertions(() => it('captured test', () => {}))).report();
     }),
   'outliving-suite': () =>
-    insideTest(async () => {
-      let suite!: Promise<void>;
+    insideTest(() => outliveCapture(lateSuite(failAssertion))),
+  'outliving-suite-tests': () =>
+    reportCapture(() =>
+      outliveCapture(
+        lateSuite(async () => {
+          await it('late test', failSuite);
+          await reportCapture(() => it('late captured test', failSuite));
+        })
+      )
+    ),
+  'outliving-suite-retry': () =>
+    outliveCapture((open) =>
+      describe('suite', () => lateTest(recoverReportedSuite)(open))
+    ),
+  'outliving-test': () =>
+    reportCapture(() =>
+      describe('suite', () => outliveCapture(lateTest(leaveUncaughtError)))
+    ),
+  'outliving-suite-report': () =>
+    describe('enclosing suite', async () => {
+      const { report, finish } = await captureLateWork(
+        lateSuite(failAssertion)
+      );
 
-      const { open, close } = keepOpen();
-      const capture = await captureAssertions(() => {
-        suite = describe('suite', async () => {
-          await open;
-          failAssertion();
-        });
-      });
-
-      capture.report();
-      close();
-      await suite;
+      await it('enclosing test', finish);
+      await it('reporting test', report);
     }),
 };
 

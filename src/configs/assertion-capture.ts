@@ -9,8 +9,11 @@ export const assertionCapture = getSharedState<{
   storage: undefined,
 });
 
+export const peekOriginCapture = (): AssertionCaptureState | undefined =>
+  assertionCapture.storage?.getStore();
+
 export const peekAssertionCapture = (): AssertionCaptureState | undefined => {
-  let capture = assertionCapture.storage?.getStore();
+  let capture = peekOriginCapture();
 
   while (capture?.closed) capture = capture.parent;
 

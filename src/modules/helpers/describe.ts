@@ -11,6 +11,7 @@ import { getCallback, getTitle } from '../../parsers/get-test-args.js';
 import { hrtimeToMs } from '../../parsers/time.js';
 import {
   failCurrentScope,
+  hoistError,
   reportNativeError,
 } from '../../services/assertion-capture.js';
 import {
@@ -54,7 +55,7 @@ export const describeBase = async (
   const onError = (error: unknown): void => {
     success = false;
     scopeHoist.failed = true;
-    peekErrorHoist().failed = true;
+    hoistError();
 
     if (peekAssertionCapture()) failCurrentScope(error);
     else process.exitCode = 1;

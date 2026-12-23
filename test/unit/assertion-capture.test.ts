@@ -319,4 +319,28 @@ await describe('Plugin assertion capture', async () => {
     nodeAssert.ok(result.error instanceof AssertionError);
     nodeAssert.strictEqual(process.exitCode, previousExitCode);
   });
+
+  await it('reports only what failed before the capture ended', async () => {
+    const originalFailure = GLOBAL.reporter.onAssertionFailure;
+    const previousExitCode = process.exitCode;
+
+    let failLater!: () => void;
+
+    GLOBAL.reporter.onAssertionFailure = () => {};
+
+    const { report } = await captureAssertions(({ bind }) => {
+      failLater = bind(() => assert.strictEqual(1, 2));
+
+      throw new Error('native failure');
+    });
+
+    nodeAssert.throws(failLater, AssertionError);
+
+    const { status } = await captureAssertions(report);
+
+    GLOBAL.reporter.onAssertionFailure = originalFailure;
+    process.exitCode = previousExitCode ?? 0;
+
+    nodeAssert.strictEqual(status, 'passed');
+  });
 });

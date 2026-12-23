@@ -12,27 +12,56 @@ import {
   assertionCapture,
   deferToCapture,
   peekAssertionCapture,
+  peekOriginCapture,
 } from '../configs/assertion-capture.js';
-import { GLOBAL, initialReporter, peekErrorHoist } from '../configs/poku.js';
+import { errorHoist, GLOBAL, initialReporter } from '../configs/poku.js';
 import { failCurrentRetry, peekRetryContext } from '../configs/retry.js';
 
-export const failCurrentScope = (error: unknown): void => {
-  const capture = peekAssertionCapture();
+const markCaptures = (
+  mark: (capture: AssertionCaptureState) => void
+): boolean => {
+  let capture = peekOriginCapture();
 
-  if (capture) {
-    capture.failures++;
-    capture.error = error;
-    return;
+  while (capture) {
+    mark(capture);
+
+    if (!capture.closed) return true;
+
+    capture = capture.parent;
   }
 
-  if (!failCurrentRetry()) process.exitCode = 1;
+  return false;
+};
+
+export const failCurrentScope = (error: unknown): void => {
+  if (failCurrentRetry()) return;
+
+  const isCaptured = markCaptures((capture) => {
+    capture.failures++;
+    capture.error = error;
+  });
+
+  if (!isCaptured) process.exitCode = 1;
+};
+
+export const hoistError = (): void => {
+  const isCaptured = markCaptures((capture) => {
+    capture.errorHoist.failed = true;
+  });
+
+  if (!isCaptured) errorHoist.failed = true;
 };
 
 const hoistToCurrentScope = (): void => {
-  const errorHoist = peekErrorHoist();
   const retryContext = peekRetryContext();
 
-  if (retryContext && !errorHoist.failed) retryContext.hoisted = true;
+  if (!retryContext) {
+    hoistError();
+
+    return;
+  }
+
+  if (!errorHoist.failed) retryContext.hoisted = true;
   errorHoist.failed = true;
 };
 
@@ -94,11 +123,11 @@ export const captureAssertions = async <Value>(
 
   const { storage } = assertionCapture;
   const capture: AssertionCaptureState = {
-    parent: peekAssertionCapture(),
+    parent: peekOriginCapture(),
     closed: false,
     failures: 0,
     error: undefined,
-    errorHoist: { depth: peekErrorHoist().depth, failed: false },
+    errorHoist: { depth: 0, failed: false },
     reports: [],
   };
 
@@ -125,7 +154,8 @@ export const captureAssertions = async <Value>(
   if (capture.failures > 0 && outcome.status === 'passed')
     outcome = { status: 'failed', error: capture.error };
 
-  const { reports } = capture;
+  const { failures, reports } = capture;
+  const hoisted = capture.errorHoist.failed;
   let reported = false;
 
   capture.reports = [];
@@ -138,9 +168,9 @@ export const captureAssertions = async <Value>(
 
       reported = true;
 
-      if (outcome.status === 'failed' && capture.failures > 0)
+      if (outcome.status === 'failed' && failures > 0)
         failCurrentScope(outcome.error);
-      if (capture.errorHoist.failed) hoistToCurrentScope();
+      if (hoisted) hoistToCurrentScope();
 
       for (const report of reports) report();
     },
