@@ -3,10 +3,15 @@ import type { PokuPlugin } from '../../@types/plugin.js';
 import type { Configs, PluginContext, Poku } from '../../@types/poku.js';
 import { join } from 'node:path';
 import { env, hrtime, stdout } from 'node:process';
-import { GLOBAL, timespan } from '../../configs/poku.js';
+import { outsideCaptures } from '../../configs/assertion-capture.js';
+import {
+  activeRuns,
+  GLOBAL,
+  initialReporter,
+  timespan,
+} from '../../configs/poku.js';
 import { results } from '../../configs/results.js';
 import { hrtimeToMs } from '../../parsers/time.js';
-import { poku as defaultReporter } from '../../services/reporters/poku.js';
 import { runTests } from '../../services/run-tests.js';
 import { exit } from '../helpers/exit.js';
 import { listFiles } from '../helpers/list-files.js';
@@ -17,7 +22,7 @@ export const onSigint = () => {
 
 process.once('SIGINT', onSigint);
 
-export const poku = (async (
+const run = async (
   targetPaths: string | string[],
   configs?: Configs
 ): Promise<Code | undefined> => {
@@ -42,9 +47,11 @@ export const poku = (async (
     const { reporter } = await import('../../services/reporter.js');
 
     if (plugin in reporter) GLOBAL.reporter = reporter[plugin]();
-  } else if (plugin === 'poku' && GLOBAL.reporter !== defaultReporter)
-    GLOBAL.reporter = defaultReporter;
+  } else if (plugin === 'poku' && activeRuns.count === 1) {
+    GLOBAL.reporter = initialReporter;
+  }
 
+  const runReporter = outsideCaptures(() => GLOBAL.reporter);
   const plugins = GLOBAL.configs.plugins;
   let pluginContext: PluginContext | undefined;
   let fileDiscoverer: PokuPlugin['discoverFiles'];
@@ -58,7 +65,7 @@ export const poku = (async (
       runAsOnly: GLOBAL.runAsOnly,
       results,
       timespan,
-      reporter: GLOBAL.reporter,
+      reporter: runReporter,
     };
 
     for (const plugin of plugins) {
@@ -79,7 +86,7 @@ export const poku = (async (
 
   if (showLogs) GLOBAL.reporter.onRunStart();
 
-  const result = await runTests(testFiles);
+  const result = await runTests(testFiles, runReporter);
   const code: Code = result ? 0 : 1;
   const end = hrtime(start);
   const total = hrtimeToMs(end);
@@ -97,4 +104,17 @@ export const poku = (async (
   }
 
   if (GLOBAL.configs.noExit) return code;
+};
+
+export const poku = (async (
+  targetPaths: string | string[],
+  configs?: Configs
+): Promise<Code | undefined> => {
+  activeRuns.count++;
+
+  try {
+    return await run(targetPaths, configs);
+  } finally {
+    activeRuns.count--;
+  }
 }) as Poku;

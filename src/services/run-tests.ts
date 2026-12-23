@@ -1,3 +1,4 @@
+import type { ReporterPlugin } from '../@types/poku.js';
 import { relative } from 'node:path';
 import { exit } from 'node:process';
 import { deepOptions, GLOBAL } from '../configs/poku.js';
@@ -12,7 +13,10 @@ const { cwd } = GLOBAL;
 
 if (hasOnly) deepOptions.push('--only');
 
-export const runTests = (files: string[]): Promise<boolean> => {
+export const runTests = (
+  files: string[],
+  runReporter?: ReturnType<ReporterPlugin>
+): Promise<boolean> => {
   let allPassed = true;
   let activeTests = 0;
   let nextIndex = 0;
@@ -46,7 +50,7 @@ export const runTests = (files: string[]): Promise<boolean> => {
 
     activeTests++;
 
-    const testPassed = await runTestFile(filePath);
+    const testPassed = await runTestFile(filePath, runReporter);
 
     if (testPassed) ++results.passed;
     else {

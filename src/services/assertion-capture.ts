@@ -3,68 +3,64 @@ import type {
   AssertionCaptureResult,
   AssertionCaptureState,
 } from '../@types/assertion-capture.js';
+import type { ReporterPlugin } from '../@types/poku.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   assertionCapture,
   deferToCapture,
   peekAssertionCapture,
 } from '../configs/assertion-capture.js';
-import { GLOBAL } from '../configs/poku.js';
-import { poku as defaultReporter } from './reporters/poku.js';
+import { GLOBAL, initialReporter } from '../configs/poku.js';
 
-const dispatchEvent = (event: string, eventArguments: unknown[]): void => {
+const holdBack = (report: () => void): void => {
   const capture = peekAssertionCapture();
 
-  if (capture) {
-    deferToCapture(capture, () => dispatchEvent(event, eventArguments));
-    return;
-  }
-
-  const activeReporter = GLOBAL.reporter;
-
-  Reflect.apply(
-    Reflect.get(activeReporter, event),
-    activeReporter,
-    eventArguments
-  );
+  if (capture) deferToCapture(capture, () => holdBack(report));
+  else report();
 };
 
-const deferEventsInsideCaptures = () => {
-  assertionCapture.deferringReporters ??= new WeakSet();
-  if (assertionCapture.deferringReporters.has(GLOBAL.reporter)) return;
+const heldBackReporter = (reporter: ReturnType<ReporterPlugin>) =>
+  new Proxy(
+    { ...initialReporter },
+    {
+      get:
+        (_, event) =>
+        (...eventArguments: unknown[]) =>
+          holdBack(() =>
+            Reflect.apply(
+              Reflect.get(reporter, event),
+              reporter,
+              eventArguments
+            )
+          ),
+    }
+  );
 
-  if (!Object.isExtensible(GLOBAL.reporter))
-    GLOBAL.reporter = Object.create(GLOBAL.reporter);
+export const holdBackInsideCaptures = (
+  reporter: ReturnType<ReporterPlugin>
+): ReturnType<ReporterPlugin> =>
+  peekAssertionCapture() ? heldBackReporter(reporter) : reporter;
 
-  const reporter = GLOBAL.reporter;
+const holdBackGlobalReporter = () => {
+  let { reporter } = GLOBAL;
 
-  assertionCapture.deferringReporters.add(reporter);
-
-  for (const event of Object.keys(defaultReporter)) {
-    let report: unknown = Reflect.get(reporter, event);
-
-    Reflect.defineProperty(reporter, event, {
-      configurable: true,
-      enumerable: true,
-      get: () => {
-        const capture = peekAssertionCapture();
-        if (!capture) return report;
-
-        return (...eventArguments: unknown[]) =>
-          deferToCapture(capture, () => dispatchEvent(event, eventArguments));
-      },
-      set: (value: unknown) => {
-        report = value;
-      },
-    });
-  }
+  Object.defineProperty(GLOBAL, 'reporter', {
+    configurable: true,
+    enumerable: true,
+    get: () => holdBackInsideCaptures(reporter),
+    set: (value: ReturnType<ReporterPlugin>) => {
+      reporter = value;
+    },
+  });
 };
 
 export const captureAssertions = async <Value>(
   callback: (context: AssertionCaptureContext) => Value | Promise<Value>
 ): Promise<AssertionCaptureResult<Value>> => {
-  assertionCapture.storage ??= new AsyncLocalStorage();
-  deferEventsInsideCaptures();
+  if (!assertionCapture.storage) {
+    assertionCapture.storage = new AsyncLocalStorage();
+    holdBackGlobalReporter();
+  }
 
   const storage = assertionCapture.storage;
   const context: AssertionCaptureState = {

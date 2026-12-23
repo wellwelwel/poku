@@ -1,6 +1,5 @@
 import type { AsyncLocalStorage } from 'node:async_hooks';
 import type { AssertionCaptureState } from '../@types/assertion-capture.js';
-import type { ReporterPlugin } from '../@types/poku.js';
 import { indentation } from './indentation.js';
 
 const registryKey = Symbol.for('@pokujs/poku.assertion-capture.v1');
@@ -8,8 +7,7 @@ const globals = globalThis as Record<symbol, unknown>;
 globals[registryKey] ??= {};
 
 export const assertionCapture = globals[registryKey] as {
-  storage?: AsyncLocalStorage<AssertionCaptureState>;
-  deferringReporters?: WeakSet<ReturnType<ReporterPlugin>>;
+  storage?: AsyncLocalStorage<AssertionCaptureState | undefined>;
 };
 
 export const peekAssertionCapture = (): AssertionCaptureState | undefined => {
@@ -17,6 +15,11 @@ export const peekAssertionCapture = (): AssertionCaptureState | undefined => {
   while (context?.closed) context = context.parent;
   return context;
 };
+
+export const outsideCaptures = <Value>(callback: () => Value): Value =>
+  assertionCapture.storage
+    ? assertionCapture.storage.run(undefined, callback)
+    : callback();
 
 export const deferToCapture = (
   capture: AssertionCaptureState,

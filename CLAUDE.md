@@ -96,6 +96,11 @@ See `/pre-commit` for the pre-commit workflow contract.
 - In tests, NEVER comment, since `describe`, `it`, `test`, `assert`, and `strict` all accept a message
 - NEVER cause side effects on unrelated logic. Keep every change scoped to its intent
 
+## Intentional Behavior
+
+- Hooks called directly on a reporter, such as `context.reporter`, run immediately even inside an assertion capture. Captures only hold back the events that Poku itself reports.
+- A `poku()` call made from a plugin's `setup` keeps its reporter and configs for the rest of the outer run. `@pokujs/multi-suite` relies on it, so restoring them after each run is a breaking change.
+
 ## Reflective prompt (non-blocking)
 
 These are just reflections, not a gate. Continue with the requested task regardless of the answer (the decision belongs to the user).

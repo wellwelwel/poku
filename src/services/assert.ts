@@ -5,24 +5,45 @@ import {
   deferToCapture,
   peekAssertionCapture,
 } from '../configs/assertion-capture.js';
-import { GLOBAL } from '../configs/poku.js';
+import {
+  GLOBAL,
+  initialReporter,
+  inProcessReporters,
+} from '../configs/poku.js';
 import { peekRetryContext } from '../configs/retry.js';
+import { holdBackInsideCaptures } from './assertion-capture.js';
 
 const assertProcessor = () => {
+  const { reporter } = GLOBAL;
+
+  const reporterFor = (event: 'onAssertionSuccess' | 'onAssertionFailure') => {
+    if (inProcessReporters.length === 0) return reporter;
+
+    const activeReporter = inProcessReporters[inProcessReporters.length - 1];
+
+    return activeReporter[event] ? activeReporter : initialReporter;
+  };
+
   const handleSuccess = ({ message }: ProcessAssertionOptions) => {
-    if (typeof message === 'string')
-      GLOBAL.reporter.onAssertionSuccess({ message });
+    if (typeof message !== 'string') return;
+
+    holdBackInsideCaptures(
+      reporterFor('onAssertionSuccess')
+    ).onAssertionSuccess({ message });
   };
 
   const recordError = (
     error: unknown,
-    options: ProcessAssertionOptions
+    options: ProcessAssertionOptions,
+    failureReporter = reporterFor('onAssertionFailure')
   ): void => {
     const capture = peekAssertionCapture();
     if (capture) {
       capture.failed = true;
       capture.error = error;
-      deferToCapture(capture, () => recordError(error, options));
+      deferToCapture(capture, () =>
+        recordError(error, options, failureReporter)
+      );
       return;
     }
 
@@ -31,7 +52,7 @@ const assertProcessor = () => {
     else process.exitCode = 1;
 
     if (error instanceof AssertionError)
-      GLOBAL.reporter.onAssertionFailure({ assertOptions: options, error });
+      failureReporter.onAssertionFailure({ assertOptions: options, error });
   };
 
   const handleError = (
