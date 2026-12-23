@@ -11,6 +11,7 @@ import { env } from 'node:process';
 import { envToRegExp } from '../parsers/escape-regexp.js';
 import { getRuntime } from '../parsers/get-runtime.js';
 import { reporter } from '../services/reporter.js';
+import { peekAssertionCapture } from './assertion-capture.js';
 import { cwd } from './cwd.js';
 import { getSharedState } from './shared-state.js';
 
@@ -28,6 +29,9 @@ export const errorHoist = getSharedState('errorHoist', {
   depth: 0,
   failed: false,
 });
+
+export const peekErrorHoist = (): typeof errorHoist =>
+  peekAssertionCapture()?.errorHoist ?? errorHoist;
 
 export const VERSION = '0.0.0-placeholder';
 

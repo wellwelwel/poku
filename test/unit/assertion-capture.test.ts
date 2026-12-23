@@ -296,4 +296,26 @@ await describe('Plugin assertion capture', async () => {
       process.exitCode = previousExitCode ?? 0;
     }
   });
+
+  await it('hands the latest error of a reported capture to the enclosing one', async () => {
+    const previousExitCode = process.exitCode;
+    const result = await captureAssertions(async () => {
+      const nested = await captureAssertions(() => {
+        it('older failure', () => {
+          throw new Error('older');
+        });
+        it('latest failure', () => {
+          assert.strictEqual(1, 2, 'latest');
+        });
+      });
+
+      nested.report();
+    });
+
+    if (result.status !== 'failed')
+      throw new Error('Expected a failed capture');
+
+    nodeAssert.ok(result.error instanceof AssertionError);
+    nodeAssert.strictEqual(process.exitCode, previousExitCode);
+  });
 });

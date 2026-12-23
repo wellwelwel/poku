@@ -1,13 +1,18 @@
 import type { Describe, DescribeOptions } from '../../@types/describe.js';
 import { AssertionError } from 'node:assert';
 import process from 'node:process';
+import { peekAssertionCapture } from '../../configs/assertion-capture.js';
 import { indentation } from '../../configs/indentation.js';
-import { errorHoist, GLOBAL } from '../../configs/poku.js';
+import { GLOBAL, peekErrorHoist } from '../../configs/poku.js';
 import { peekRetryContext } from '../../configs/retry.js';
 import { checkOnly } from '../../parsers/callback.js';
 import { hasOnly } from '../../parsers/get-arg.js';
 import { getCallback, getTitle } from '../../parsers/get-test-args.js';
 import { hrtimeToMs } from '../../parsers/time.js';
+import {
+  failCurrentScope,
+  holdBack,
+} from '../../services/assertion-capture.js';
 import { createOnlyDescribe, skip, todo } from './modifiers.js';
 
 const getOptions = (input: unknown): DescribeOptions | undefined =>
@@ -37,17 +42,24 @@ export const describeBase = async (
 
   if (!hasCB) return;
 
-  const onError = (error: unknown) => {
-    process.exitCode = 1;
-    success = false;
-    errorHoist.failed = true;
-
-    if (!(error instanceof AssertionError)) console.error(error);
-  };
-
+  const scopeHoist = peekErrorHoist();
+  const enclosingCapture = peekAssertionCapture();
+  const initialFailures = enclosingCapture?.failures;
   const initialExitCode = process.exitCode;
 
-  errorHoist.depth++;
+  const onError = (error: unknown): void => {
+    success = false;
+    scopeHoist.failed = true;
+    peekErrorHoist().failed = true;
+
+    if (peekAssertionCapture()) failCurrentScope(error);
+    else process.exitCode = 1;
+
+    if (!(error instanceof AssertionError))
+      holdBack(() => console.error(error));
+  };
+
+  scopeHoist.depth++;
   process.once('uncaughtException', onError);
   process.once('unhandledRejection', onError);
 
@@ -63,9 +75,10 @@ export const describeBase = async (
 
     process.removeListener('uncaughtException', onError);
     process.removeListener('unhandledRejection', onError);
-    errorHoist.depth--;
+    scopeHoist.depth--;
 
     if (process.exitCode !== initialExitCode) success = false;
+    if (enclosingCapture?.failures !== initialFailures) success = false;
 
     if (!success) {
       const ctx = peekRetryContext();

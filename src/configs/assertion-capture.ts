@@ -2,7 +2,7 @@ import type { AsyncLocalStorage } from 'node:async_hooks';
 import type { AssertionCaptureState } from '../@types/assertion-capture.js';
 import { indentation } from './indentation.js';
 
-const registryKey = Symbol.for('@pokujs/poku.assertion-capture.v1');
+const registryKey = Symbol.for('@pokujs/poku.assertion-capture.v2');
 const globals = globalThis as Record<symbol, unknown>;
 globals[registryKey] ??= {};
 

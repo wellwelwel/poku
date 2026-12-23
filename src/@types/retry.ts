@@ -8,4 +8,5 @@ export type RetryContext = {
   currentAttempt: number;
   delay: number;
   failed: boolean;
+  hoisted: boolean;
 };

@@ -3,14 +3,17 @@ import type { ScopeHook } from '../../@types/plugin.js';
 import type { TestCb } from '../../@types/poku.js';
 import { AssertionError } from 'node:assert';
 import process from 'node:process';
-import { peekAssertionCapture } from '../../configs/assertion-capture.js';
 import { each } from '../../configs/each.js';
 import { indentation } from '../../configs/indentation.js';
-import { errorHoist, GLOBAL } from '../../configs/poku.js';
+import { errorHoist, GLOBAL, peekErrorHoist } from '../../configs/poku.js';
 import { peekRetryContext } from '../../configs/retry.js';
 import { hasOnly } from '../../parsers/get-arg.js';
 import { getCallback, getTitle } from '../../parsers/get-test-args.js';
 import { hrtimeToMs } from '../../parsers/time.js';
+import {
+  failCurrentScope,
+  holdBack,
+} from '../../services/assertion-capture.js';
 import { createOnlyIt, skip, todo } from './modifiers.js';
 
 const SCOPE_HOOKS_KEY = Symbol.for('@pokujs/poku.test-scope-hooks');
@@ -43,25 +46,12 @@ export const itBase = async (
     }
 
     const recordFailure = (error: unknown): void => {
-      const capture = peekAssertionCapture();
-      if (capture) {
-        success = false;
-        capture.failed = true;
-        capture.error = error;
-        if (!(error instanceof AssertionError))
-          capture.reports.push(() => recordFailure(error));
-        return;
-      }
+      failCurrentScope(error);
+      if (peekRetryContext()) return;
 
-      const context = peekRetryContext();
-      if (context) {
-        context.failed = true;
-        return;
-      }
-
-      process.exitCode = 1;
       success = false;
-      if (!(error instanceof AssertionError)) console.error(error);
+      if (!(error instanceof AssertionError))
+        holdBack(() => console.error(error));
     };
 
     const runHook = (callback: () => unknown): unknown => {
@@ -108,7 +98,8 @@ export const itBase = async (
             if (beforeResult instanceof Promise) await beforeResult;
           }
 
-          const insideDescribe = errorHoist.depth > 0;
+          const scopeHoist = peekErrorHoist();
+          const insideDescribe = scopeHoist.depth > 0;
 
           let onError: ((error: unknown) => void) | undefined;
 
@@ -117,7 +108,9 @@ export const itBase = async (
 
             process.once('uncaughtException', onError);
             process.once('unhandledRejection', onError);
-          } else errorHoist.failed = false;
+          } else scopeHoist.failed = false;
+
+          const initiallyHoisted = errorHoist.failed;
 
           start = process.hrtime();
 
@@ -132,14 +125,17 @@ export const itBase = async (
             if (onError) {
               process.removeListener('uncaughtException', onError);
               process.removeListener('unhandledRejection', onError);
-            } else if (errorHoist.failed) {
+            } else if (
+              scopeHoist.failed ||
+              (errorHoist.failed && !initiallyHoisted)
+            ) {
               const ctx = peekRetryContext();
               if (ctx) {
                 ctx.failed = true;
               } else {
                 success = false;
               }
-              errorHoist.failed = false;
+              scopeHoist.failed = false;
             }
           }
         } finally {

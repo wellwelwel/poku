@@ -1,4 +1,5 @@
 import type { RetryContext } from '../@types/retry.js';
+import { peekAssertionCapture } from './assertion-capture.js';
 import { getSharedState } from './shared-state.js';
 
 export const retryContext = getSharedState<{
@@ -8,4 +9,6 @@ export const retryContext = getSharedState<{
 });
 
 export const peekRetryContext = (): RetryContext | undefined =>
-  retryContext.stack?.[retryContext.stack.length - 1];
+  peekAssertionCapture()
+    ? undefined
+    : retryContext.stack?.[retryContext.stack.length - 1];

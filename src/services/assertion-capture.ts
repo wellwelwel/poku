@@ -5,14 +5,39 @@ import type {
 } from '../@types/assertion-capture.js';
 import type { ReporterPlugin } from '../@types/poku.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import process from 'node:process';
 import {
   assertionCapture,
   deferToCapture,
   peekAssertionCapture,
 } from '../configs/assertion-capture.js';
-import { GLOBAL, initialReporter } from '../configs/poku.js';
+import { GLOBAL, initialReporter, peekErrorHoist } from '../configs/poku.js';
+import { peekRetryContext } from '../configs/retry.js';
 
-const holdBack = (report: () => void): void => {
+export const failCurrentScope = (error: unknown): void => {
+  const capture = peekAssertionCapture();
+
+  if (capture) {
+    capture.failures++;
+    capture.error = error;
+    return;
+  }
+
+  const retryContext = peekRetryContext();
+
+  if (retryContext) retryContext.failed = true;
+  else process.exitCode = 1;
+};
+
+const hoistToCurrentScope = (): void => {
+  const errorHoist = peekErrorHoist();
+  const retryContext = peekRetryContext();
+
+  if (retryContext && !errorHoist.failed) retryContext.hoisted = true;
+  errorHoist.failed = true;
+};
+
+export const holdBack = (report: () => void): void => {
   const capture = peekAssertionCapture();
 
   if (capture) deferToCapture(capture, () => holdBack(report));
@@ -66,8 +91,9 @@ export const captureAssertions = async <Value>(
   const context: AssertionCaptureState = {
     parent: peekAssertionCapture(),
     closed: false,
-    failed: false,
+    failures: 0,
     error: undefined,
+    errorHoist: { depth: peekErrorHoist().depth, failed: false },
     reports: [],
   };
 
@@ -92,7 +118,7 @@ export const captureAssertions = async <Value>(
     context.closed = true;
   }
 
-  if (context.failed && outcome.status === 'passed')
+  if (context.failures > 0 && outcome.status === 'passed')
     outcome = { status: 'failed', error: context.error };
 
   const reports = context.reports;
@@ -105,6 +131,9 @@ export const captureAssertions = async <Value>(
     report: () => {
       if (reported) return;
       reported = true;
+      if (result.status === 'failed' && context.failures > 0)
+        failCurrentScope(result.error);
+      if (context.errorHoist.failed) hoistToCurrentScope();
       for (const report of reports) report();
     },
   };
