@@ -6,25 +6,24 @@ import {
   holdBackInsideCaptures,
 } from './assertion-capture.js';
 
+const inProcessReporterOr = (fallback: typeof initialReporter) =>
+  inProcessReporters.length > 0
+    ? inProcessReporters[inProcessReporters.length - 1]
+    : fallback;
+
 const assertProcessor = () => {
-  const reporter =
-    inProcessReporters[inProcessReporters.length - 1] ?? initialReporter;
+  const loadTimeReporter = inProcessReporterOr(initialReporter);
 
   const reporterFor = (event: 'onAssertionSuccess' | 'onAssertionFailure') => {
-    const activeReporter =
-      inProcessReporters.length > 0
-        ? inProcessReporters[inProcessReporters.length - 1]
-        : reporter;
+    const reporter = inProcessReporterOr(loadTimeReporter);
 
-    return activeReporter[event] ? activeReporter : initialReporter;
+    return holdBackInsideCaptures(reporter[event] ? reporter : initialReporter);
   };
 
   const handleSuccess = ({ message }: ProcessAssertionOptions) => {
     if (typeof message !== 'string') return;
 
-    holdBackInsideCaptures(
-      reporterFor('onAssertionSuccess')
-    ).onAssertionSuccess({ message });
+    reporterFor('onAssertionSuccess').onAssertionSuccess({ message });
   };
 
   const handleError = (
@@ -34,16 +33,20 @@ const assertProcessor = () => {
     failCurrentScope(error);
 
     if (error instanceof AssertionError)
-      holdBackInsideCaptures(
-        reporterFor('onAssertionFailure')
-      ).onAssertionFailure({ assertOptions: options, error });
+      reporterFor('onAssertionFailure').onAssertionFailure({
+        assertOptions: options,
+        error,
+      });
 
     throw error;
   };
 
-  const processAssert = (cb: () => void, options: ProcessAssertionOptions) => {
+  const processAssert = (
+    callback: () => void,
+    options: ProcessAssertionOptions
+  ) => {
     try {
-      cb();
+      callback();
       handleSuccess(options);
     } catch (error) {
       handleError(error, options);
@@ -51,11 +54,11 @@ const assertProcessor = () => {
   };
 
   const processAsyncAssert = async (
-    cb: () => Promise<void>,
+    callback: () => Promise<void>,
     options: ProcessAssertionOptions
   ) => {
     try {
-      await cb();
+      await callback();
       handleSuccess(options);
     } catch (error) {
       handleError(error, options);

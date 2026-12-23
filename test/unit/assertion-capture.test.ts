@@ -304,6 +304,7 @@ await describe('Plugin assertion capture', async () => {
         it('older failure', () => {
           throw new Error('older');
         });
+
         it('latest failure', () => {
           assert.strictEqual(1, 2, 'latest');
         });

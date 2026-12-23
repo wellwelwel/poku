@@ -85,6 +85,17 @@ export type ConfigJSONFile = {
 
 export type ConfigFile = Omit<Configs, 'noExit'> & CliConfigs;
 
+export type Global = {
+  cwd: string;
+  configs: Configs;
+  configFile: string | undefined;
+  configsFromFile: ConfigFile | ConfigJSONFile;
+  reporter: ReturnType<ReporterPlugin>;
+  envFile: string | undefined;
+  runtime: Runtime;
+  runAsOnly: boolean;
+};
+
 export type Poku = {
   (
     targetPaths: string | string[],

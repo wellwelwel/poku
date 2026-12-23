@@ -1,19 +1,20 @@
 import type { AsyncLocalStorage } from 'node:async_hooks';
 import type { AssertionCaptureState } from '../@types/assertion-capture.js';
 import { indentation } from './indentation.js';
+import { getSharedState } from './shared-state.js';
 
-const registryKey = Symbol.for('@pokujs/poku.assertion-capture.v2');
-const globals = globalThis as Record<symbol, unknown>;
-globals[registryKey] ??= {};
-
-export const assertionCapture = globals[registryKey] as {
-  storage?: AsyncLocalStorage<AssertionCaptureState | undefined>;
-};
+export const assertionCapture = getSharedState<{
+  storage: AsyncLocalStorage<AssertionCaptureState | undefined> | undefined;
+}>('assertionCapture.v2', {
+  storage: undefined,
+});
 
 export const peekAssertionCapture = (): AssertionCaptureState | undefined => {
-  let context = assertionCapture.storage?.getStore();
-  while (context?.closed) context = context.parent;
-  return context;
+  let capture = assertionCapture.storage?.getStore();
+
+  while (capture?.closed) capture = capture.parent;
+
+  return capture;
 };
 
 export const outsideCaptures = <Value>(callback: () => Value): Value =>

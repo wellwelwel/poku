@@ -1,42 +1,41 @@
 import type { It } from '../../@types/it.js';
 import type { ScopeHook } from '../../@types/plugin.js';
 import type { TestCb } from '../../@types/poku.js';
-import { AssertionError } from 'node:assert';
 import process from 'node:process';
 import { each } from '../../configs/each.js';
 import { indentation } from '../../configs/indentation.js';
 import { errorHoist, GLOBAL, peekErrorHoist } from '../../configs/poku.js';
-import { peekRetryContext } from '../../configs/retry.js';
+import { failCurrentRetry, peekRetryContext } from '../../configs/retry.js';
 import { hasOnly } from '../../parsers/get-arg.js';
 import { getCallback, getTitle } from '../../parsers/get-test-args.js';
 import { hrtimeToMs } from '../../parsers/time.js';
 import {
   failCurrentScope,
-  holdBack,
+  reportNativeError,
 } from '../../services/assertion-capture.js';
+import {
+  addUncaughtErrorListener,
+  removeUncaughtErrorListener,
+} from '../../services/uncaught-errors.js';
 import { createOnlyIt, skip, todo } from './modifiers.js';
 
 const SCOPE_HOOKS_KEY = Symbol.for('@pokujs/poku.test-scope-hooks');
-
-const getScopeHook = (): ScopeHook | undefined =>
-  (globalThis as Record<symbol, unknown>)[SCOPE_HOOKS_KEY] as
-    | ScopeHook
-    | undefined;
+const globalScope: Record<symbol, ScopeHook | undefined> = globalThis;
 
 export const itBase = async (
-  titleOrCb: string | TestCb,
+  titleOrCallback: string | TestCb,
   callback?: TestCb
 ): Promise<void> => {
   let increasedDepth = false;
+
   try {
-    const title = getTitle(titleOrCb);
+    const title = getTitle(titleOrCallback);
     const hasTitle = typeof title === 'string';
-    const cb = hasTitle ? getCallback(callback) : getCallback(titleOrCb);
+    const testCallback = getCallback(hasTitle ? callback : titleOrCallback);
 
     let success = true;
     let hookFailed = false;
-    let start: [number, number] = [0, 0];
-    let end: [number, number] = [0, 0];
+    let duration = 0;
 
     GLOBAL.reporter.onItStart({ title });
 
@@ -45,34 +44,34 @@ export const itBase = async (
       increasedDepth = true;
     }
 
+    const hooks = globalScope[SCOPE_HOOKS_KEY];
+
     const recordFailure = (error: unknown): void => {
       failCurrentScope(error);
+
       if (peekRetryContext()) return;
 
       success = false;
-      if (!(error instanceof AssertionError))
-        holdBack(() => console.error(error));
+      reportNativeError(error);
     };
 
-    const runHook = (callback: () => unknown): unknown => {
+    const runHook = (hook: () => unknown): unknown => {
       const fail = (error: unknown): never => {
         hookFailed = true;
         throw error;
       };
 
       try {
-        const result = callback();
+        const result = hook();
+
         return result instanceof Promise ? result.catch(fail) : result;
       } catch (error) {
         return fail(error);
       }
     };
 
-    const hooks = getScopeHook();
     const reportResult = (): void => {
       if (!title) return;
-
-      const duration = hrtimeToMs(end);
 
       indentation.itDepth--;
       increasedDepth = false;
@@ -80,67 +79,53 @@ export const itBase = async (
     };
 
     const runWithOptionalScope = async (
-      fn: (params?: Record<string, unknown>) => Promise<void>
+      run: (parameters?: Record<string, unknown>) => Promise<void>
     ): Promise<void> => {
-      if (hooks) {
-        const holder = hooks.createHolder();
-        await hooks.runScoped(holder, fn);
-      } else {
-        await fn();
-      }
+      if (hooks) await hooks.runScoped(hooks.createHolder(), run);
+      else await run();
     };
 
     try {
-      await runWithOptionalScope(async (params) => {
+      await runWithOptionalScope(async (parameters) => {
         try {
           if (typeof each.before.cb === 'function') {
             const beforeResult = runHook(each.before.cb);
+
             if (beforeResult instanceof Promise) await beforeResult;
           }
 
           const scopeHoist = peekErrorHoist();
           const insideDescribe = scopeHoist.depth > 0;
 
-          let onError: ((error: unknown) => void) | undefined;
-
-          if (!insideDescribe) {
-            onError = recordFailure;
-
-            process.once('uncaughtException', onError);
-            process.once('unhandledRejection', onError);
-          } else scopeHoist.failed = false;
+          if (insideDescribe) scopeHoist.failed = false;
+          else addUncaughtErrorListener(recordFailure);
 
           const initiallyHoisted = errorHoist.failed;
-
-          start = process.hrtime();
+          const start = process.hrtime();
 
           try {
-            const resultCb = cb!(params);
-            if (resultCb instanceof Promise) await resultCb;
+            const result = testCallback!(parameters);
+
+            if (result instanceof Promise) await result;
           } catch (error) {
             recordFailure(error);
           } finally {
-            end = process.hrtime(start);
+            duration = hrtimeToMs(process.hrtime(start));
 
-            if (onError) {
-              process.removeListener('uncaughtException', onError);
-              process.removeListener('unhandledRejection', onError);
-            } else if (
+            if (!insideDescribe) removeUncaughtErrorListener(recordFailure);
+            else if (
               scopeHoist.failed ||
               (errorHoist.failed && !initiallyHoisted)
             ) {
-              const ctx = peekRetryContext();
-              if (ctx) {
-                ctx.failed = true;
-              } else {
-                success = false;
-              }
+              if (!failCurrentRetry()) success = false;
+
               scopeHoist.failed = false;
             }
           }
         } finally {
           if (typeof each.after.cb === 'function') {
             const afterResult = runHook(each.after.cb);
+
             if (afterResult instanceof Promise) await afterResult;
           }
         }
@@ -149,6 +134,7 @@ export const itBase = async (
       });
     } catch (error) {
       if (hookFailed) throw error;
+
       recordFailure(error);
     }
 
@@ -160,22 +146,26 @@ export const itBase = async (
   }
 };
 
-const itCore = (async (titleOrCb: string | TestCb, cb?: TestCb) => {
-  if (typeof titleOrCb === 'string') {
+const itCore: It = async (
+  titleOrCallback: string | TestCb,
+  callback?: TestCb
+) => {
+  if (typeof titleOrCallback === 'string') {
     if (
       GLOBAL.configs.testNamePattern &&
-      !GLOBAL.configs.testNamePattern.test(titleOrCb)
+      !GLOBAL.configs.testNamePattern.test(titleOrCallback)
     )
       return;
 
-    if (GLOBAL.configs.testSkipPattern?.test(titleOrCb)) return;
+    if (GLOBAL.configs.testSkipPattern?.test(titleOrCallback)) return;
   }
 
   if (hasOnly && !GLOBAL.runAsOnly) return;
 
-  if (typeof titleOrCb === 'string' && cb) return itBase(titleOrCb, cb);
-  if (typeof titleOrCb === 'function') return itBase(titleOrCb);
-}) as It;
+  if (typeof titleOrCallback === 'string' && callback)
+    return itBase(titleOrCallback, callback);
+  if (typeof titleOrCallback === 'function') return itBase(titleOrCallback);
+};
 
 export const it = Object.assign(itCore, {
   todo,

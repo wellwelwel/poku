@@ -48,10 +48,10 @@ const retryInsideCapture = async (
   if (hasError) throw lastError;
 };
 
-export async function retry(
+export const retry = async (
   config: number | RetryConfig,
   callback: () => unknown | Promise<unknown>
-) {
+) => {
   const attempts = typeof config === 'number' ? config : config.attempts;
   const delay = typeof config === 'number' ? 0 : (config.delay ?? 0);
 
@@ -108,4 +108,4 @@ export async function retry(
   process.exitCode = 1;
 
   if (hasError) throw lastError;
-}
+};

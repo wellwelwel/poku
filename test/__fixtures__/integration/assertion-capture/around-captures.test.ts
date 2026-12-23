@@ -1,11 +1,14 @@
 import { env } from 'node:process';
 import { describe, it, retry } from '../../../../src/modules/index.js';
 import { captureAssertions } from '../../../../src/modules/plugins.js';
-import { failAssertion, insideTest, leaveUncaughtError } from './failures.js';
+import {
+  failAssertion,
+  failSuite,
+  insideTest,
+  leaveUncaughtError,
+} from './failures.js';
 
 const { CAPTURE_SCENARIO: scenario = '' } = env;
-
-const failSuite = () => describe('suite', failAssertion);
 
 const captureUncaughtError = () =>
   captureAssertions(() => it('captured test', leaveUncaughtError));
@@ -23,15 +26,21 @@ const recoverReportedSuite = () => {
   });
 };
 
-const besideOpenCapture = async (
-  captured: (open: Promise<void>) => unknown,
-  callback: () => unknown
-) => {
+const keepOpen = () => {
   let close!: () => void;
 
   const open = new Promise<void>((resolve) => {
     close = resolve;
   });
+
+  return { open, close };
+};
+
+const besideOpenCapture = async (
+  captured: (open: Promise<void>) => unknown,
+  callback: () => unknown
+) => {
+  const { open, close } = keepOpen();
   const capture = captureAssertions(() => captured(open));
 
   await callback();
@@ -80,12 +89,9 @@ const scenarios: Record<string, () => unknown> = {
     }),
   'outliving-suite': () =>
     insideTest(async () => {
-      let close!: () => void;
       let suite!: Promise<void>;
 
-      const open = new Promise<void>((resolve) => {
-        close = resolve;
-      });
+      const { open, close } = keepOpen();
       const capture = await captureAssertions(() => {
         suite = describe('suite', async () => {
           await open;

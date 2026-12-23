@@ -15,6 +15,8 @@ export const throwNativeError = () => {
   throw new Error('native failure');
 };
 
+export const failSuite = () => describe('suite', failAssertion);
+
 export const leaveUncaughtError = async () => {
   const uncaughtError = once(process, 'uncaughtException');
 

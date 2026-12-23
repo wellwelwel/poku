@@ -12,3 +12,13 @@ export const peekRetryContext = (): RetryContext | undefined =>
   peekAssertionCapture()
     ? undefined
     : retryContext.stack?.[retryContext.stack.length - 1];
+
+export const failCurrentRetry = (): boolean => {
+  const context = peekRetryContext();
+
+  if (!context) return false;
+
+  context.failed = true;
+
+  return true;
+};

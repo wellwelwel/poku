@@ -1,51 +1,55 @@
 import type { Describe, DescribeOptions } from '../../@types/describe.js';
-import { AssertionError } from 'node:assert';
+import type { TestCb } from '../../@types/poku.js';
 import process from 'node:process';
 import { peekAssertionCapture } from '../../configs/assertion-capture.js';
 import { indentation } from '../../configs/indentation.js';
 import { GLOBAL, peekErrorHoist } from '../../configs/poku.js';
-import { peekRetryContext } from '../../configs/retry.js';
-import { checkOnly } from '../../parsers/callback.js';
+import { failCurrentRetry } from '../../configs/retry.js';
+import { checkNoOnly } from '../../parsers/callback.js';
 import { hasOnly } from '../../parsers/get-arg.js';
 import { getCallback, getTitle } from '../../parsers/get-test-args.js';
 import { hrtimeToMs } from '../../parsers/time.js';
 import {
   failCurrentScope,
-  holdBack,
+  reportNativeError,
 } from '../../services/assertion-capture.js';
+import {
+  addUncaughtErrorListener,
+  removeUncaughtErrorListener,
+} from '../../services/uncaught-errors.js';
 import { createOnlyDescribe, skip, todo } from './modifiers.js';
 
 const getOptions = (input: unknown): DescribeOptions | undefined =>
   !input || typeof input !== 'object' ? undefined : input;
 
 export const describeBase = async (
-  titleOrCb: string | (() => unknown | Promise<unknown>),
-  callbackOrOptions?: (() => unknown | Promise<unknown>) | DescribeOptions
+  titleOrCallback: string | TestCb,
+  callbackOrOptions?: TestCb | DescribeOptions
 ) => {
   const { reporter } = GLOBAL;
-  const title = getTitle(titleOrCb);
+  const title = getTitle(titleOrCallback);
   const hasTitle = typeof title === 'string';
-  const cb = hasTitle ? getCallback(callbackOrOptions) : getCallback(titleOrCb);
-  const hasCB = typeof cb === 'function';
-  const options = hasCB ? undefined : getOptions(callbackOrOptions);
+  const callback = getCallback(hasTitle ? callbackOrOptions : titleOrCallback);
 
-  let success = true;
-  let start: [number, number];
-  let end: [number, number];
+  if (!callback) {
+    if (hasTitle)
+      reporter.onDescribeAsTitle(title, getOptions(callbackOrOptions));
 
-  if (hasTitle) {
-    if (hasCB) {
-      reporter.onDescribeStart({ title });
-      indentation.describeDepth++;
-    } else reporter.onDescribeAsTitle(title, options);
+    return;
   }
 
-  if (!hasCB) return;
+  if (hasTitle) {
+    reporter.onDescribeStart({ title });
+    indentation.describeDepth++;
+  }
 
   const scopeHoist = peekErrorHoist();
   const enclosingCapture = peekAssertionCapture();
   const initialFailures = enclosingCapture?.failures;
   const initialExitCode = process.exitCode;
+
+  let success = true;
+  let end: [number, number];
 
   const onError = (error: unknown): void => {
     success = false;
@@ -55,35 +59,29 @@ export const describeBase = async (
     if (peekAssertionCapture()) failCurrentScope(error);
     else process.exitCode = 1;
 
-    if (!(error instanceof AssertionError))
-      holdBack(() => console.error(error));
+    reportNativeError(error);
   };
 
   scopeHoist.depth++;
-  process.once('uncaughtException', onError);
-  process.once('unhandledRejection', onError);
+  addUncaughtErrorListener(onError);
 
-  start = process.hrtime();
+  const start = process.hrtime();
 
   try {
-    const resultCb = cb!();
-    if (resultCb instanceof Promise) await resultCb;
+    const result = callback();
+
+    if (result instanceof Promise) await result;
   } catch (error) {
     onError(error);
   } finally {
     end = process.hrtime(start);
 
-    process.removeListener('uncaughtException', onError);
-    process.removeListener('unhandledRejection', onError);
+    removeUncaughtErrorListener(onError);
     scopeHoist.depth--;
 
     if (process.exitCode !== initialExitCode) success = false;
     if (enclosingCapture?.failures !== initialFailures) success = false;
-
-    if (!success) {
-      const ctx = peekRetryContext();
-      if (ctx) ctx.failed = true;
-    }
+    if (!success) failCurrentRetry();
   }
 
   if (!title) return;
@@ -96,26 +94,22 @@ export const describeBase = async (
   GLOBAL.runAsOnly = false;
 };
 
-const describeCore = (async (
-  messageOrCb: string | (() => unknown | Promise<unknown>),
-  cbOrOptions?: (() => unknown | Promise<unknown>) | DescribeOptions
+const describeCore: Describe = async (
+  titleOrCallback: string | TestCb,
+  callbackOrOptions?: TestCb | DescribeOptions
 ) => {
-  if (typeof messageOrCb === 'string' && typeof cbOrOptions !== 'function')
-    return describeBase(messageOrCb, cbOrOptions);
+  if (
+    hasOnly &&
+    checkNoOnly(
+      typeof titleOrCallback === 'function'
+        ? titleOrCallback
+        : callbackOrOptions
+    )
+  )
+    return;
 
-  if (hasOnly) {
-    const hasItOnly = checkOnly(
-      typeof messageOrCb === 'function' ? messageOrCb : cbOrOptions
-    );
-
-    if (!hasItOnly) return;
-  }
-
-  if (typeof messageOrCb === 'string' && typeof cbOrOptions === 'function')
-    return describeBase(messageOrCb, cbOrOptions);
-
-  if (typeof messageOrCb === 'function') return describeBase(messageOrCb);
-}) as Describe;
+  return describeBase(titleOrCallback, callbackOrOptions);
+};
 
 export const describe = Object.assign(describeCore, {
   todo,
