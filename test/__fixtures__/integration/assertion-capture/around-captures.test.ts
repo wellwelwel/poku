@@ -58,11 +58,18 @@ const scenarios: Record<string, () => unknown> = {
     insideTest(() =>
       besideOpenCapture((open) => it('captured test', () => open), failSuite)
     ),
-  'uncaught-beside-suite': () =>
-    besideOpenCapture(
-      (open) => describe('captured suite', () => open),
-      () => it('test', leaveUncaughtError)
-    ),
+  'uncaught-after-suite': async () => {
+    const { open, close } = keepOpen();
+    const capture = captureAssertions(() =>
+      describe('captured suite', () => open)
+    );
+
+    await it('test', async () => {
+      close();
+      await capture;
+      await leaveUncaughtError();
+    });
+  },
   'uncaught-discard': () => insideTest(captureUncaughtError),
   'uncaught-report': () =>
     insideTest(async () => {

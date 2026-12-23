@@ -34,8 +34,9 @@ await describe('Code around an assertion capture', async () => {
         events: insideTest(failedSuite, 'fail'),
       },
       {
-        scenario: 'uncaught-beside-suite',
-        description: 'keeps an uncaught error beside a captured suite',
+        scenario: 'uncaught-after-suite',
+        description:
+          'keeps an uncaught error of a test that outlives a captured suite',
         exitCode: 1,
         events: ['◌ test', '● test [fail]'],
       },
