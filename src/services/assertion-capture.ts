@@ -10,33 +10,48 @@ import {
   deferToCapture,
   peekAssertionCapture,
 } from '../configs/assertion-capture.js';
-import { GLOBAL } from '../configs/poku.js';
+import { GLOBAL, initialReporter } from '../configs/poku.js';
 
-const deferEventsInsideCaptures = (reporter: ReturnType<ReporterPlugin>) => {
-  for (const event of Object.keys(reporter)) {
-    let report: unknown = Reflect.get(reporter, event);
+const holdBack = (report: () => void): void => {
+  const capture = peekAssertionCapture();
 
-    Object.defineProperty(reporter, event, {
-      configurable: true,
-      enumerable: true,
-      get: () => {
-        const capture = peekAssertionCapture();
-        if (!capture) return report;
+  if (capture) deferToCapture(capture, () => holdBack(report));
+  else report();
+};
 
-        return (...eventArguments: unknown[]) =>
-          deferToCapture(capture, () =>
+const heldBackReporter = (reporter: ReturnType<ReporterPlugin>) =>
+  new Proxy(
+    { ...initialReporter },
+    {
+      get:
+        (_, event) =>
+        (...eventArguments: unknown[]) =>
+          holdBack(() =>
             Reflect.apply(
               Reflect.get(reporter, event),
               reporter,
               eventArguments
             )
-          );
-      },
-      set: (value: unknown) => {
-        report = value;
-      },
-    });
-  }
+          ),
+    }
+  );
+
+export const holdBackInsideCaptures = (
+  reporter: ReturnType<ReporterPlugin>
+): ReturnType<ReporterPlugin> =>
+  peekAssertionCapture() ? heldBackReporter(reporter) : reporter;
+
+const holdBackGlobalReporter = () => {
+  let { reporter } = GLOBAL;
+
+  Object.defineProperty(GLOBAL, 'reporter', {
+    configurable: true,
+    enumerable: true,
+    get: () => holdBackInsideCaptures(reporter),
+    set: (value: ReturnType<ReporterPlugin>) => {
+      reporter = value;
+    },
+  });
 };
 
 export const captureAssertions = async <Value>(
@@ -44,7 +59,7 @@ export const captureAssertions = async <Value>(
 ): Promise<AssertionCaptureResult<Value>> => {
   if (!assertionCapture.storage) {
     assertionCapture.storage = new AsyncLocalStorage();
-    deferEventsInsideCaptures(GLOBAL.reporter);
+    holdBackGlobalReporter();
   }
 
   const storage = assertionCapture.storage;

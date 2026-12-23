@@ -2,6 +2,7 @@ import type {
   ConfigFile,
   ConfigJSONFile,
   Configs,
+  ReporterPlugin,
   Runtime,
   States,
   Timespan,
@@ -31,6 +32,8 @@ export const errorHoist = getSharedState('errorHoist', {
 export const VERSION = '0.0.0-placeholder';
 
 export const deepOptions = getSharedState<string[]>('deepOptions', []);
+
+export const activeRuns = getSharedState('activeRuns', { count: 0 });
 
 export const GLOBAL = getSharedState('GLOBAL', {
   cwd,
@@ -64,3 +67,13 @@ export const GLOBAL = getSharedState('GLOBAL', {
   runtime: (env.POKU_RUNTIME || getRuntime()) as Runtime,
   runAsOnly: false,
 });
+
+export const initialReporter = getSharedState(
+  'initialReporter',
+  GLOBAL.reporter
+);
+
+export const inProcessReporters = getSharedState<ReturnType<ReporterPlugin>[]>(
+  'inProcessReporters',
+  []
+);

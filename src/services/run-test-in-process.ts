@@ -1,10 +1,12 @@
+import type { ReporterPlugin } from '../@types/poku.js';
 import { AssertionError } from 'node:assert';
 import { Buffer } from 'node:buffer';
 import { relative } from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
+import { outsideCaptures } from '../configs/assertion-capture.js';
 import { each } from '../configs/each.js';
-import { GLOBAL } from '../configs/poku.js';
+import { GLOBAL, inProcessReporters } from '../configs/poku.js';
 import { timeoutMessage } from '../parsers/output.js';
 import { afterEach, beforeEach } from './each.js';
 import { reportFileResult } from './run-test-common.js';
@@ -44,7 +46,10 @@ const mockProcess = (outputChunks: string[]) => {
   process.stderr.write = captureChunk;
 };
 
-export const runTestInProcess = async (path: string): Promise<boolean> => {
+export const runTestInProcess = async (
+  path: string,
+  runReporter: ReturnType<ReporterPlugin> = GLOBAL.reporter
+): Promise<boolean> => {
   const previousExitCode = process.exitCode;
   process.exitCode = 0;
   resetFileEachHooks();
@@ -73,7 +78,11 @@ export const runTestInProcess = async (path: string): Promise<boolean> => {
   let result = true;
 
   try {
-    const testPromise = import(`${pathToFileURL(path).href}?t=${Date.now()}`);
+    inProcessReporters.push(runReporter);
+
+    const testPromise = outsideCaptures(
+      () => import(`${pathToFileURL(path).href}?t=${Date.now()}`)
+    );
 
     if (configs.timeout) {
       const timeoutPromise = new Promise<never>((_, reject) => {
@@ -100,6 +109,8 @@ export const runTestInProcess = async (path: string): Promise<boolean> => {
     if (process.exitCode && process.exitCode !== 0) result = false;
 
     if (killTimer) clearTimeout(killTimer);
+
+    inProcessReporters.splice(inProcessReporters.lastIndexOf(runReporter), 1);
     restoreStdio(previousExitCode);
   }
 
