@@ -145,6 +145,13 @@ await describe('Code around an assertion capture', async () => {
         events: insideTest(failedSuite, 'fail'),
       },
       {
+        scenario: 'outliving-suite-discard',
+        description:
+          'leaves no trace of a suite that outlives its capture inside a discarded one',
+        exitCode: 0,
+        events: insideTest([], 'success'),
+      },
+      {
         scenario: 'outliving-suite-tests',
         description: 'fails the tests of a suite that outlives its capture',
         exitCode: 1,

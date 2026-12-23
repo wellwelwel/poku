@@ -174,6 +174,10 @@ const scenarios: Record<string, () => unknown> = {
     }),
   'outliving-suite': () =>
     insideTest(() => outliveCapture(lateSuite(failAssertion))),
+  'outliving-suite-discard': () =>
+    insideTest(() =>
+      captureAssertions(() => outliveCapture(lateSuite(failAssertion)))
+    ),
   'outliving-suite-tests': () =>
     reportCapture(() =>
       outliveCapture(
