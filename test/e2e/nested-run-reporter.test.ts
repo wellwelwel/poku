@@ -3,6 +3,7 @@ import {
   isBuild,
   stripAnsi,
 } from '../__utils__/capture-cli.test.js';
+import { receivedEvents } from '../__utils__/received-events.test.js';
 import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
 import { it } from '../../src/modules/helpers/it.js';
@@ -48,6 +49,23 @@ await describe('Run whose plugin starts a nested run', async () => {
       stdout,
       /reporter received file: outer\.test\.ts/,
       'The configured reporter needs to receive the files of its own run'
+    );
+  });
+
+  await it('leaves every event of its files to the reporter of the nested run with none isolation', async () => {
+    const { stdout } = await inspectPoku(
+      '--config=setup-run.config.ts --isolation=none outer.test.ts',
+      { cwd: 'test/__fixtures__/e2e/nested-run-reporter' }
+    );
+
+    assert.deepStrictEqual(
+      receivedEvents(stdout),
+      [
+        'setup run file: nested.test.ts',
+        'setup run success: outer assertion',
+        'setup run file: outer.test.ts',
+      ],
+      'The assertions need to follow the reporter that receives the files'
     );
   });
 });

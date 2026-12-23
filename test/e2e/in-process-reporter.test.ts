@@ -105,4 +105,15 @@ await describe('Reporter without assertion hooks with --isolation=none', async (
       'The default reporter needs to print the assertion'
     );
   });
+
+  await it('leaves an assertion that runs after its file to the default reporter', async () => {
+    const { exitCode, stdout } = await runInProcess('late', 'late');
+
+    assert.strictEqual(exitCode, 0, 'A passing assertion needs to exit with 0');
+    assert.match(
+      stripAnsi(stdout),
+      /✔ late assertion/,
+      'The default reporter needs to print the assertion'
+    );
+  });
 });

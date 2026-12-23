@@ -17,9 +17,10 @@ const assertProcessor = () => {
   const { reporter } = GLOBAL;
 
   const reporterFor = (event: 'onAssertionSuccess' | 'onAssertionFailure') => {
-    if (inProcessReporters.length === 0) return reporter;
-
-    const activeReporter = inProcessReporters[inProcessReporters.length - 1];
+    const activeReporter =
+      inProcessReporters.length > 0
+        ? inProcessReporters[inProcessReporters.length - 1]
+        : reporter;
 
     return activeReporter[event] ? activeReporter : initialReporter;
   };

@@ -51,8 +51,8 @@ const run = async (
     GLOBAL.reporter = initialReporter;
   }
 
-  const runReporter = outsideCaptures(() => GLOBAL.reporter);
   const plugins = GLOBAL.configs.plugins;
+  let runReporter = outsideCaptures(() => GLOBAL.reporter);
   let pluginContext: PluginContext | undefined;
   let fileDiscoverer: PokuPlugin['discoverFiles'];
 
@@ -84,6 +84,7 @@ const run = async (
         )
       ).flat(1);
 
+  if (pluginContext) runReporter = outsideCaptures(() => GLOBAL.reporter);
   if (showLogs) GLOBAL.reporter.onRunStart();
 
   const result = await runTests(testFiles, runReporter);
