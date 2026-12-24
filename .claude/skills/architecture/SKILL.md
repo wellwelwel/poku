@@ -1,6 +1,6 @@
 ---
 name: architecture
-description: Architecture deep-dive for poku covering project structure, execution flow, config discovery, runtime detection, and competitive context. Use when navigating the codebase or understanding how components fit together.
+description: Use before creating, moving, renaming, or splitting a module, deciding which directory or file a responsibility belongs to, or tracing how a run goes from the CLI to the reported results. It must also be used before changing config discovery, runtime detection, or runner resolution, and when comparing Poku with other test runners.
 ---
 
 How the project is organized and where to look. Read the actual directories and source to confirm details, since file lists change over time.

@@ -1,6 +1,6 @@
 ---
 name: testing
-description: Testing deep-dive for poku covering test structure, commands, patterns, fixtures, utils, Docker compatibility, and coverage. Use when writing, organizing, or running tests, adding fixtures, or working on coverage.
+description: Use before writing, changing, moving, reviewing, or running any test, fixture, or test helper, including tests that reproduce a bug. It must also be used when choosing between unit, integration, and e2e, when testing on Bun, Deno, or Docker, and when working on coverage.
 ---
 
 How tests are organized and where to look. Read the actual `test/` tree to confirm details, since test files change over time.

@@ -1,6 +1,6 @@
 ---
 name: documentation
-description: Documentation deep-dive for the poku website covering Docusaurus setup, language policy, feature-to-docs mapping, conventions, JSDoc, and the changelog. Use when editing or adding docs or mapping a feature to its page.
+description: Use before creating, editing, moving, or reviewing any page under website/, the docs written for LLMs, the Context7 config, or the inline docs of public types. It must also be used to find which page a user-facing change affects, and whenever a task involves the changelog.
 ---
 
 Documentation conventions and where to look. Read the actual `website/` tree and config to confirm details, since pages and versions change over time.
