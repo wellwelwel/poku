@@ -1,6 +1,6 @@
 ---
 name: benchmarking
-description: Empirical performance comparison playbook for poku covering hypothesis lenses, a standalone harness with a byte-identical correctness gate, variant generation, sequential hyperfine measurement, composition re-testing, and anomaly forensics. Use when measuring, comparing, or proving the performance of any project logic, when the user asks for benchmarks or optimization validation, or when a micro-optimization claim needs evidence before touching src/.
+description: Use when the user explicitly asks to benchmark, measure, compare, or prove the performance of any project logic, or to validate an optimization. Never invoke it on your own initiative, not even to support a micro-optimization claim. Once requested, it must be followed before changing src/ for performance reasons.
 user-invocable: true
 ---
 

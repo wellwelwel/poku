@@ -1,6 +1,6 @@
 ---
 name: engineering
-description: Engineering deep-dive for poku covering performance, code, and security patterns, TypeScript config, build pipeline, developer experience, and CI/CD. Use when implementing or optimizing code, writing performance-sensitive logic, touching the build, or applying code-style and security rules.
+description: Use before writing, changing, optimizing, or reviewing any code in src/, and before touching the build, the TypeScript config, or the CI workflows. It must also be used when a change affects performance, security, process spawning, terminal output, assertion errors, or any other part of the developer experience.
 ---
 
 Engineering patterns, performance, security, and build/CI. Read the actual source and config to confirm details, since implementations change over time.

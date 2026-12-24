@@ -1,6 +1,6 @@
 ---
 name: pre-commit
-description: Run the mandatory pre-commit checks for the poku repository before staging a commit. Use this whenever the user asks to commit, prepare a commit, push, open a PR, or verify a change is ready. Runs typecheck, lint:fix, build, and the local test suite in order, plus runtime-sensitive suites when the change touches runtime detection, isolation, child-process spawning, environment-variable plumbing, or any Bun or Deno specific code path.
+description: Use before every commit, push, or Pull Request, and whenever the user asks to prepare a commit or to verify that a change is ready. Never commit until every check it requires has passed.
 user-invocable: true
 ---
 
