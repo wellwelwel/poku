@@ -14,6 +14,9 @@ const recordingReporter = (name: string) =>
     onFileResult: ({ path }) => {
       receivedEvents.push(`${name} file: ${path.relative}`);
     },
+    onExit: () => {
+      receivedEvents.push(`${name} exit`);
+    },
   });
 
 const setupRun = definePlugin({

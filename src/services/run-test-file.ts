@@ -1,4 +1,5 @@
 import type { StdioOptions } from 'node:child_process';
+import type { InProcessFile } from '../@types/in-process-file.js';
 import type { ReporterPlugin } from '../@types/poku.js';
 import { spawn } from 'node:child_process';
 import { relative } from 'node:path';
@@ -7,7 +8,7 @@ import { deepOptions, GLOBAL } from '../configs/poku.js';
 import { runner } from '../parsers/get-runner.js';
 import { timeoutMessage } from '../parsers/output.js';
 import { hrtimeToMs } from '../parsers/time.js';
-import { afterEach, beforeEach } from './each.js';
+import { afterEach, beforeEach, finishStoppedFile } from './each.js';
 import { reportFileResult } from './run-test-common.js';
 
 const STDIO_IPC: StdioOptions = ['inherit', 'pipe', 'pipe', 'ipc'];
@@ -15,13 +16,14 @@ const STDIO_DEFAULT: StdioOptions = ['inherit', 'pipe', 'pipe'];
 
 export const runTestFile = async (
   path: string,
-  runReporter?: ReturnType<ReporterPlugin>
+  runReporter?: ReturnType<ReporterPlugin>,
+  callingFile?: InProcessFile
 ): Promise<boolean> => {
   const { configs } = GLOBAL;
 
   if (configs.isolation === 'none') {
     const { runTestInProcess } = await import('./run-test-in-process.js');
-    return runTestInProcess(path, runReporter);
+    return runTestInProcess(path, runReporter, callingFile);
   }
 
   const { cwd, reporter } = GLOBAL;
@@ -54,6 +56,7 @@ export const runTestFile = async (
   let end: ReturnType<typeof hrtime>;
 
   if (!(await beforeEach(file))) return false;
+  if (callingFile?.nestedRunsStopped) return finishStoppedFile(file, configs);
 
   reporter.onFileStart({
     path: {
@@ -72,6 +75,8 @@ export const runTestFile = async (
     child.stderr!.setEncoding('utf8');
     child.stdout!.on('data', stdOut);
     child.stderr!.on('data', stdOut);
+
+    callingFile?.nestedProcesses.add(child);
 
     if (plugins?.length) {
       for (const plugin of plugins)
@@ -92,6 +97,13 @@ export const runTestFile = async (
 
     child.on('close', async (code) => {
       if (killTimer) clearTimeout(killTimer);
+
+      callingFile?.nestedProcesses.delete(child);
+
+      if (callingFile?.nestedRunsStopped) {
+        resolve(finishStoppedFile(file, configs));
+        return;
+      }
 
       end = hrtime(start);
 

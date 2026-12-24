@@ -1,6 +1,7 @@
+import type { InProcessFile } from '../@types/in-process-file.js';
 import type { ReporterPlugin } from '../@types/poku.js';
 import { relative } from 'node:path';
-import { exit } from 'node:process';
+import process, { exit } from 'node:process';
 import { deepOptions, GLOBAL } from '../configs/poku.js';
 import { results } from '../configs/results.js';
 import { hasOnly } from '../parsers/get-arg.js';
@@ -15,7 +16,8 @@ if (hasOnly) deepOptions.push('--only');
 
 export const runTests = (
   files: string[],
-  runReporter?: ReturnType<ReporterPlugin>
+  runReporter?: ReturnType<ReporterPlugin>,
+  callingFile?: InProcessFile
 ): Promise<boolean> => {
   let allPassed = true;
   let activeTests = 0;
@@ -50,9 +52,10 @@ export const runTests = (
 
     activeTests++;
 
-    const testPassed = await runTestFile(filePath, runReporter);
+    const testPassed = await runTestFile(filePath, runReporter, callingFile);
 
-    if (testPassed) ++results.passed;
+    if (callingFile?.nestedRunsStopped) nextIndex = totalFiles;
+    else if (testPassed) ++results.passed;
     else {
       ++results.failed;
       allPassed = false;
@@ -67,7 +70,10 @@ export const runTests = (
           hr();
         }
 
-        exit(1);
+        if (!callingFile) exit(1);
+
+        nextIndex = totalFiles;
+        process.exitCode = 1;
       }
     }
 

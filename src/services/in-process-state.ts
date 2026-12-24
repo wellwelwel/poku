@@ -1,0 +1,63 @@
+import process, { env } from 'node:process';
+import { outsideCaptures } from '../configs/assertion-capture.js';
+import { createEachHook, each } from '../configs/each.js';
+import { errorHoist } from '../configs/error-hoist.js';
+import { GLOBAL, timespan } from '../configs/poku.js';
+import { createResults, errors, results } from '../configs/results.js';
+import { retries } from '../configs/retry.js';
+
+const unsetExitCode = GLOBAL.runtime === 'bun' ? 0 : undefined;
+
+export const isolateFileState = (): (() => void) => {
+  const { exitCode, stdout, stderr } = process;
+  const { write: stdoutWrite } = stdout;
+  const { write: stderrWrite } = stderr;
+  const { failed } = errorHoist;
+  const { before, after } = each;
+  const { runAsOnly } = GLOBAL;
+  const { tracker } = retries;
+
+  process.exitCode = 0;
+  GLOBAL.runAsOnly = false;
+  retries.tracker = undefined;
+  each.before = createEachHook();
+  each.after = createEachHook();
+
+  return () => {
+    process.exitCode = exitCode ?? unsetExitCode;
+    stdout.write = stdoutWrite;
+    stderr.write = stderrWrite;
+    errorHoist.failed = failed;
+    GLOBAL.runAsOnly = runAsOnly;
+    retries.tracker = tracker;
+    each.before = before;
+    each.after = after;
+  };
+};
+
+export const isolateRunState = (): (() => void) => {
+  const { configs } = GLOBAL;
+  const { POKU_REPORTER = '' } = env;
+  const reporter = outsideCaptures(() => GLOBAL.reporter);
+  const outerErrors = errors.splice(0);
+  const outerResults = { ...results };
+  const outerTimespan = { ...timespan };
+
+  GLOBAL.configs = {
+    ...configs,
+    filter: undefined,
+    exclude: undefined,
+    failFast: undefined,
+    noExit: undefined,
+  };
+  Object.assign(results, createResults());
+
+  return () => {
+    env.POKU_REPORTER = POKU_REPORTER;
+    GLOBAL.configs = configs;
+    GLOBAL.reporter = reporter;
+    errors.splice(0, errors.length, ...outerErrors);
+    Object.assign(results, outerResults);
+    Object.assign(timespan, outerTimespan);
+  };
+};

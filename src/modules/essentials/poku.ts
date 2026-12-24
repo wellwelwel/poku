@@ -1,9 +1,11 @@
 import type { Code } from '../../@types/code.js';
+import type { InProcessFile } from '../../@types/in-process-file.js';
 import type { PokuPlugin } from '../../@types/plugin.js';
 import type { Configs, PluginContext, Poku } from '../../@types/poku.js';
 import { join } from 'node:path';
 import { env, hrtime, stdout } from 'node:process';
 import { outsideCaptures } from '../../configs/assertion-capture.js';
+import { peekInProcessFile } from '../../configs/in-process-file.js';
 import {
   activeRuns,
   GLOBAL,
@@ -11,6 +13,7 @@ import {
   timespan,
 } from '../../configs/poku.js';
 import { results } from '../../configs/results.js';
+import { failCurrentRetry } from '../../configs/retry.js';
 import { hrtimeToMs } from '../../parsers/time.js';
 import { runTests } from '../../services/run-tests.js';
 import { runTotals } from '../../services/run-totals.js';
@@ -25,7 +28,8 @@ process.once('SIGINT', onSigint);
 
 const run = async (
   targetPaths: string | string[],
-  configs?: Configs
+  configs?: Configs,
+  callingFile?: InProcessFile
 ): Promise<Code | undefined> => {
   if (configs) GLOBAL.configs = { ...GLOBAL.configs, ...configs };
 
@@ -39,7 +43,7 @@ const run = async (
   const start = hrtime();
   const paths: string[] = Array.prototype.concat(targetPaths);
   const showLogs = !GLOBAL.configs.quiet;
-  const { reporter: plugin } = GLOBAL.configs;
+  const { reporter: plugin, noExit } = GLOBAL.configs;
   const { cwd } = GLOBAL;
 
   if (typeof plugin === 'function') {
@@ -86,35 +90,55 @@ const run = async (
       ).flat(1);
 
   if (pluginContext) runReporter = outsideCaptures(() => GLOBAL.reporter);
-  if (showLogs) GLOBAL.reporter.onRunStart();
 
-  const result = await runTests(testFiles, runReporter);
-  const code: Code = result ? 0 : 1;
-  const end = hrtime(start);
-  const total = hrtimeToMs(end);
+  let code: Code = 1;
 
-  timespan.duration = total;
-  timespan.finished = new Date();
+  if (!callingFile?.nestedRunsStopped) {
+    if (showLogs) GLOBAL.reporter.onRunStart();
+    if (await runTests(testFiles, runReporter, callingFile)) code = 0;
+  }
 
-  if (showLogs) GLOBAL.reporter.onRunResult(runTotals(code));
+  if (!callingFile?.nestedRunsStopped) {
+    const end = hrtime(start);
+    const total = hrtimeToMs(end);
 
-  if (!GLOBAL.configs.noExit) exit(code, GLOBAL.configs.quiet);
+    timespan.duration = total;
+    timespan.finished = new Date();
+
+    if (showLogs) GLOBAL.reporter.onRunResult(runTotals(code));
+
+    if (!noExit && !GLOBAL.configs.noExit) {
+      const { exitCode } = process;
+
+      exit(code, GLOBAL.configs.quiet);
+
+      if (callingFile && (code === 0 || failCurrentRetry()))
+        process.exitCode = exitCode;
+    }
+  }
 
   if (plugins?.length && pluginContext) {
     for (const plugin of plugins)
       if (plugin.teardown) await plugin.teardown(pluginContext);
   }
 
-  if (GLOBAL.configs.noExit) return code;
+  if (noExit || GLOBAL.configs.noExit) return code;
 };
 
 export const poku = (async (
   targetPaths: string | string[],
   configs?: Configs
 ): Promise<Code | undefined> => {
+  const callingFile = peekInProcessFile();
+
   activeRuns.count++;
 
   try {
+    if (callingFile)
+      return await callingFile.startNestedRun(() =>
+        run(targetPaths, configs, callingFile)
+      );
+
     return await run(targetPaths, configs);
   } finally {
     activeRuns.count--;

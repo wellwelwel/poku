@@ -1,4 +1,10 @@
-import { inspectPoku, isBuild } from '../__utils__/capture-cli.test.js';
+import { mkdir, rm, symlink } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import {
+  inspectPoku,
+  isBuild,
+  stripAnsi,
+} from '../__utils__/capture-cli.test.js';
 import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
 import { it } from '../../src/modules/helpers/it.js';
@@ -120,6 +126,37 @@ describe('--isolation=none', async () => {
     );
 
     assert.strictEqual(results.exitCode, 1, 'Exit code needs to be 1');
+  });
+
+  await it('beforeExit emitted by a test', async () => {
+    const results = await inspectPoku('before-exit.test.mts --isolation=none', {
+      cwd: 'test/__fixtures__/e2e/no-isolate',
+    });
+
+    assert.strictEqual(results.exitCode, 0, 'Exit code needs to be 0');
+  });
+
+  await it('same file more than once, through a link', async () => {
+    const link = 'test/__fixtures__/.temp/no-isolate';
+    const file = `${link}/exit-code.test.ts`;
+
+    await mkdir(dirname(link), { recursive: true });
+    await rm(link, { force: true });
+    await symlink(
+      resolve('test/__fixtures__/e2e/no-isolate'),
+      link,
+      'junction'
+    );
+
+    const { stdout } = await inspectPoku(`${file} ${file} --isolation=none`);
+
+    await rm(link);
+
+    assert.match(
+      stripAnsi(stdout),
+      /PASS › 0 +FAIL › 2/,
+      'The file needs to fail each time'
+    );
   });
 
   await it('via config file', async () => {

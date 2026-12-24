@@ -1,10 +1,4 @@
-import type {
-  Global,
-  ReporterPlugin,
-  Runtime,
-  States,
-  Timespan,
-} from '../@types/poku.js';
+import type { Global, Runtime, States, Timespan } from '../@types/poku.js';
 import { env } from 'node:process';
 import { envToRegExp } from '../parsers/escape-regexp.js';
 import { getRuntime } from '../parsers/get-runtime.js';
@@ -64,9 +58,4 @@ export const GLOBAL = getSharedState<Global>('GLOBAL', {
 export const initialReporter = getSharedState(
   'initialReporter',
   GLOBAL.reporter
-);
-
-export const inProcessReporters = getSharedState<ReturnType<ReporterPlugin>[]>(
-  'inProcessReporters',
-  []
 );

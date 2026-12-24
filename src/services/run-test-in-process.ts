@@ -1,32 +1,42 @@
+import type { InProcessFile } from '../@types/in-process-file.js';
 import type { ReporterPlugin } from '../@types/poku.js';
 import { AssertionError } from 'node:assert';
 import { Buffer } from 'node:buffer';
+import { createRequire } from 'node:module';
 import { relative } from 'node:path';
 import process from 'node:process';
-import { pathToFileURL } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { outsideCaptures } from '../configs/assertion-capture.js';
-import { each } from '../configs/each.js';
-import { GLOBAL, inProcessReporters } from '../configs/poku.js';
+import { loadedFiles } from '../configs/loaded-files.js';
+import { GLOBAL } from '../configs/poku.js';
 import { timeoutMessage } from '../parsers/output.js';
-import { afterEach, beforeEach } from './each.js';
+import { afterEach, beforeEach, finishStoppedFile } from './each.js';
+import {
+  closeInProcessFile,
+  openInProcessFile,
+  waitForNestedRuns,
+  waitForStop,
+} from './in-process-file.js';
 import { failPendingReruns } from './retry.js';
 import { reportFileResult } from './run-test-common.js';
 
-const stdoutWrite = process.stdout.write.bind(process.stdout);
-const stderrWrite = process.stderr.write.bind(process.stderr);
+const clearCachedFile = (url: URL): void => {
+  const require = createRequire(url);
 
-const resetFileEachHooks = () => {
-  each.before.cb = undefined;
-  each.before.status = true;
-  each.after.cb = undefined;
-  each.after.status = true;
+  Reflect.deleteProperty(require.cache, require.resolve(fileURLToPath(url)));
 };
 
-const restoreStdio = (previousExitCode: typeof process.exitCode) => {
-  process.stdout.write = stdoutWrite;
-  process.stderr.write = stderrWrite;
-  process.exitCode = previousExitCode;
-  resetFileEachHooks();
+const loadFile = (path: string): Promise<unknown> => {
+  const url = pathToFileURL(path);
+  const { href } = url;
+
+  if (loadedFiles.urls.has(href)) clearCachedFile(url);
+
+  loadedFiles.urls.add(href);
+  loadedFiles.count++;
+
+  return import(`${href}?t=${loadedFiles.count}`);
 };
 
 const mockProcess = (outputChunks: string[]) => {
@@ -38,23 +48,25 @@ const mockProcess = (outputChunks: string[]) => {
     outputChunks.push(
       typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString()
     );
+
     const onFlushed =
       typeof encodingOrCallback === 'function' ? encodingOrCallback : callback;
+
     if (onFlushed) process.nextTick(onFlushed);
+
     return true;
   };
+
   process.stdout.write = captureChunk;
   process.stderr.write = captureChunk;
 };
 
 export const runTestInProcess = async (
   path: string,
-  runReporter: ReturnType<ReporterPlugin> = GLOBAL.reporter
+  runReporter: ReturnType<ReporterPlugin> = GLOBAL.reporter,
+  callingFile?: InProcessFile
 ): Promise<boolean> => {
-  const previousExitCode = process.exitCode;
-  process.exitCode = 0;
-  resetFileEachHooks();
-
+  const inProcessFile = openInProcessFile(runReporter, callingFile);
   const { cwd, configs, reporter } = GLOBAL;
   const file = relative(cwd, path);
   const showLogs = !configs.quiet;
@@ -62,9 +74,11 @@ export const runTestInProcess = async (
   const start = process.hrtime();
 
   if (!(await beforeEach(file))) {
-    restoreStdio(previousExitCode);
+    closeInProcessFile(inProcessFile);
     return false;
   }
+
+  if (callingFile?.nestedRunsStopped) return finishStoppedFile(file, configs);
 
   mockProcess(outputChunks);
   reporter.onFileStart({
@@ -74,48 +88,57 @@ export const runTestInProcess = async (
     },
   });
 
-  let timedOut = false;
+  inProcessFile.started = true;
+
+  const { timeout } = configs;
+
   let killTimer: ReturnType<typeof setTimeout> | undefined;
   let result = true;
 
   try {
-    inProcessReporters.push(runReporter);
+    const testPromise = outsideCaptures(() => loadFile(path));
 
-    const testPromise = outsideCaptures(
-      () => import(`${pathToFileURL(path).href}?t=${Date.now()}`)
-    );
+    if (timeout)
+      killTimer = setTimeout(
+        () => inProcessFile.stop(timeoutMessage(timeout)),
+        timeout
+      );
 
-    if (configs.timeout) {
-      const timeoutPromise = new Promise<never>((_, reject) => {
-        killTimer = setTimeout(() => {
-          timedOut = true;
-          reject(
-            new Error(`Timeout: test file exceeded ${configs.timeout}ms limit`)
-          );
-        }, configs.timeout);
-      });
-
-      await Promise.race([testPromise, timeoutPromise]);
-    } else await testPromise;
+    if (timeout || callingFile)
+      await Promise.race([testPromise, waitForStop(inProcessFile)]);
+    else await testPromise;
   } catch (error) {
-    if (timedOut) outputChunks.push(timeoutMessage(configs.timeout!));
-    else if (!(error instanceof AssertionError)) {
+    if (!(error instanceof AssertionError)) {
       const formatted =
         error instanceof Error ? (error.stack ?? error.message) : String(error);
       outputChunks.push(`${formatted}\n`);
     }
 
     result = false;
-  } finally {
-    failPendingReruns();
-
-    if (process.exitCode && process.exitCode !== 0) result = false;
-
-    if (killTimer) clearTimeout(killTimer);
-
-    inProcessReporters.splice(inProcessReporters.lastIndexOf(runReporter), 1);
-    restoreStdio(previousExitCode);
   }
+
+  if (inProcessFile.nestedRuns.size > 0) {
+    if (process.exitCode) result = false;
+
+    process.exitCode = 0;
+
+    await waitForNestedRuns(inProcessFile);
+  }
+
+  if (killTimer) clearTimeout(killTimer);
+  if (inProcessFile.nestedRunsStopped) await sleep(0);
+  if (callingFile?.nestedRunsStopped) return finishStoppedFile(file, configs);
+
+  if (inProcessFile.stopMessage) {
+    outputChunks.push(inProcessFile.stopMessage);
+    result = false;
+  }
+
+  failPendingReruns();
+
+  if (process.exitCode) result = false;
+
+  closeInProcessFile(inProcessFile);
 
   const end = process.hrtime(start);
 

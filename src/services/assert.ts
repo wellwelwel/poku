@@ -1,14 +1,13 @@
 import type { ProcessAssertionOptions } from '../@types/assert.js';
 import { AssertionError } from 'node:assert';
-import { initialReporter, inProcessReporters } from '../configs/poku.js';
+import { peekInProcessFile } from '../configs/in-process-file.js';
+import { initialReporter } from '../configs/poku.js';
 import { failLatestRetry } from '../configs/retry.js';
 import { failCurrentScope } from './failures.js';
 import { holdBackInsideCaptures } from './hold-back.js';
 
 const inProcessReporterOr = (fallback: typeof initialReporter) =>
-  inProcessReporters.length > 0
-    ? inProcessReporters[inProcessReporters.length - 1]
-    : fallback;
+  peekInProcessFile()?.reporter ?? fallback;
 
 const loadTimeReporter = inProcessReporterOr(initialReporter);
 

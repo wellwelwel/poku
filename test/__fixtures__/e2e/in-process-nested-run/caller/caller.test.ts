@@ -1,0 +1,278 @@
+import type { Configs } from '../../../../../src/@types/poku.js';
+import process from 'node:process';
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  it,
+  poku,
+  retry,
+  sleep,
+} from '../../../../../src/modules/index.js';
+import {
+  captureAssertions,
+  createReporter,
+} from '../../../../../src/modules/plugins.js';
+
+const fixtures = 'test/__fixtures__/e2e/in-process-nested-run';
+const nested = `${fixtures}/nested`;
+
+const cleaningPlugin = {
+  teardown: () => {
+    process.stdout.write('nested teardown\n');
+  },
+};
+
+let hookCalls = 0;
+
+const delay = async () => {
+  await sleep(600);
+};
+
+const countHooks = () => {
+  beforeEach(() => {
+    hookCalls++;
+  });
+
+  afterEach(() => {
+    hookCalls++;
+  });
+};
+
+const failTest = () => {
+  it('calling test', () => {
+    assert.strictEqual(1, 2, 'calling failure');
+  });
+};
+
+const startSuite = (path: string) => {
+  describe('calling suite', async () => {
+    await it('calling test', async () => {
+      const code = await poku(path, { timeout: 0, noExit: true });
+
+      assert.strictEqual(code, 0, 'nested code');
+    });
+  });
+};
+
+const expectSuccess = async (configs: Configs) => {
+  const code = await poku([`${nested}/slow`, `${nested}/passing`], {
+    ...configs,
+    timeout: 0,
+    noExit: true,
+    plugins: [],
+  });
+
+  assert.strictEqual(code, 0, 'nested code');
+};
+
+const cleanUp = (configs: Configs) =>
+  poku(`${nested}/slow`, {
+    ...configs,
+    timeout: 0,
+    afterEach: () => {
+      process.stdout.write('nested hook\n');
+    },
+    plugins: [cleaningPlugin],
+  });
+
+const scenarios: Record<string, () => unknown> = {
+  'no-exit': async () => {
+    await poku(`${nested}/passing`, { noExit: true });
+    await poku(`${nested}/passing`, { noExit: true });
+  },
+  pattern: () => poku(`${nested}/passing`, { testNamePattern: /nested/ }),
+  reporter: () =>
+    poku(`${nested}/passing`, {
+      reporter: createReporter({ onItEnd: () => {} }),
+    }),
+  'reporter-name': () =>
+    poku(`${nested}/passing`, { reporter: 'dot', noExit: true }),
+  captured: async () => {
+    const { report } = await captureAssertions(() =>
+      poku(`${nested}/passing`, { noExit: true })
+    );
+
+    report();
+  },
+  stderr: async () => {
+    await poku(`${nested}/passing`, { noExit: true, quiet: true });
+
+    process.stderr.write('printed to stderr\n');
+  },
+  'faked-timers': () => {
+    poku(`${nested}/passing`);
+    Object.assign(globalThis, { setTimeout: () => 0 });
+  },
+  failing: () => poku(`${nested}/failing`),
+  'failing-first': () => {
+    failTest();
+    poku(`${nested}/slow`);
+  },
+  'failing-first-awaited': () => {
+    failTest();
+
+    return poku(`${nested}/passing`);
+  },
+  'failing-first-retried': () => {
+    failTest();
+
+    return retry(2, () => poku(`${nested}/passing`));
+  },
+  'failing-run-first': async () => {
+    await poku(`${nested}/failing`);
+    await poku(`${nested}/passing`);
+  },
+  'failing-run-beside': () => {
+    poku(`${nested}/failing`);
+    poku(`${nested}/slow`);
+  },
+  retried: () => retry(2, () => poku(`${nested}/flaky`)),
+  'retried-code': () =>
+    retry(2, async () => {
+      const code = await poku(`${nested}/failing`, { noExit: true });
+
+      assert.strictEqual(code, 1, 'nested code');
+    }),
+  missing: () => poku(`${nested}/missing`, { plugins: [cleaningPlugin] }),
+  repeated: async () => {
+    const codes = new Set<unknown>();
+
+    for (let run = 0; run < 50; run++)
+      codes.add(await poku(`${nested}/failing`, { noExit: true, quiet: true }));
+
+    assert.deepStrictEqual([...codes], [1], 'nested codes');
+  },
+  'fail-fast': () =>
+    poku([`${nested}/failing`, `${nested}/passing`], {
+      failFast: true,
+      noExit: true,
+    }),
+  emitting: () => poku(`${nested}/emitting`),
+  'expected-failure': () => poku(`${nested}/failing`, { noExit: true }),
+  suite: async () => {
+    countHooks();
+
+    await describe('calling suite', async () => {
+      await it('expects a failure', async () => {
+        const code = await poku(`${nested}/failing`, {
+          noExit: true,
+          quiet: true,
+        });
+
+        assert.strictEqual(code, 1, 'nested code');
+      });
+
+      it('expects its hooks', () => {
+        assert.strictEqual(hookCalls, 3, 'hook calls');
+      });
+    });
+  },
+  only: () =>
+    describe.only('calling suite', async () => {
+      const code = await poku([`${fixtures}/other/failing`, `${nested}/only`], {
+        noExit: true,
+      });
+
+      let testCalls = 0;
+
+      it('calling test', () => {
+        testCalls++;
+      });
+
+      assert.strictEqual(code, 0, 'nested code');
+      assert.strictEqual(testCalls, 1, 'calling test calls');
+    }),
+  hanging: async () => {
+    const code = await poku([`${nested}/hanging`, `${nested}/passing`], {
+      noExit: true,
+    });
+
+    assert.strictEqual(code, 1, 'nested code');
+  },
+  'hanging-setup': () => {
+    poku(`${nested}/passing`, {
+      plugins: [{ setup: () => new Promise(() => {}) }],
+    });
+  },
+  'nested-in-process': async () => {
+    countHooks();
+
+    await poku(`${nested}/failing`, { isolation: 'none', noExit: true });
+
+    it('expects its hooks', () => {
+      assert.strictEqual(hookCalls, 1, 'hook calls');
+    });
+  },
+  'unawaited-failing': () => startSuite(`${nested}/failing`),
+  'unawaited-hanging': () => startSuite(`${nested}/hanging`),
+  slow: () => expectSuccess({}),
+  'slow-process': () =>
+    expectSuccess({ isolation: 'process', sequential: true }),
+  'slow-faked-timers': () => {
+    const run = poku(`${nested}/slow`, { timeout: 0 });
+
+    Object.assign(globalThis, { setTimeout: () => 0 });
+
+    return run;
+  },
+  'slow-setup': () =>
+    poku(`${nested}/passing`, { timeout: 0, plugins: [{ setup: delay }] }),
+  'slow-hook': () =>
+    poku(`${nested}/passing`, { timeout: 0, beforeEach: delay }),
+  'slow-hook-process': () =>
+    poku(`${nested}/passing`, {
+      isolation: 'process',
+      timeout: 0,
+      beforeEach: delay,
+    }),
+  'failing-hook': () =>
+    poku(`${nested}/passing`, {
+      timeout: 0,
+      beforeEach: async () => {
+        await delay();
+        throw new Error('hook failure');
+      },
+    }),
+  leaving: () => poku(`${nested}/leaving`, { timeout: 0 }),
+  blocking: () => poku(`${nested}/blocking`, { timeout: 50 }),
+  'long-process': () =>
+    poku(`${nested}/long`, {
+      isolation: 'process',
+      timeout: 0,
+      plugins: [
+        {
+          onTestProcess: (child) => {
+            child.once('close', (_, signal) => {
+              process.stdout.write(`nested process ended by ${signal}\n`);
+            });
+          },
+        },
+      ],
+    }),
+  endless: async () => {
+    while (true) await poku(`${nested}/slow`, { timeout: 0 });
+  },
+  consecutive: async () => {
+    await poku(`${nested}/slow`, { timeout: 0 });
+    await poku(`${nested}/passing`, {
+      plugins: [
+        {
+          setup: () => {
+            process.stdout.write('nested test setup\n');
+          },
+        },
+      ],
+    });
+  },
+  pausing: async () => {
+    await poku(`${nested}/slow`, { timeout: 0 });
+    await sleep(50);
+    await poku(`${nested}/passing`, { timeout: 0 });
+  },
+  'clean-up': () => cleanUp({}),
+  'clean-up-process': () => cleanUp({ isolation: 'process' }),
+};
+
+await scenarios[process.env.SCENARIO!]();

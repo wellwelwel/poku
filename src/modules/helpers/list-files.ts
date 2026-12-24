@@ -2,6 +2,7 @@ import type { Configs } from '../../@types/list-files.js';
 import { stat as fsStat, readdir } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { env } from 'node:process';
+import { peekInProcessFile } from '../../configs/in-process-file.js';
 import { states } from '../../configs/poku.js';
 import { envToRegExp } from '../../parsers/escape-regexp.js';
 
@@ -82,6 +83,13 @@ const getAllFilesInner = async (
 
     return files;
   } catch (error) {
+    const inProcessFile = peekInProcessFile();
+
+    if (inProcessFile) {
+      inProcessFile.stop(String(error));
+      return files;
+    }
+
     console.error(error);
     process.exit(1);
   }
