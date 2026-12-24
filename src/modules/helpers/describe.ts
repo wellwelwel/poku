@@ -4,7 +4,11 @@ import process from 'node:process';
 import { peekErrorHoist } from '../../configs/error-hoist.js';
 import { indentation } from '../../configs/indentation.js';
 import { GLOBAL } from '../../configs/poku.js';
-import { failCurrentRetry, peekRetryContext } from '../../configs/retry.js';
+import {
+  failCurrentRetry,
+  peekFailureCounter,
+  retries,
+} from '../../configs/retry.js';
 import { checkNoOnly } from '../../parsers/callback.js';
 import { hasOnly } from '../../parsers/get-arg.js';
 import { getCallback, getTitle } from '../../parsers/get-test-args.js';
@@ -14,6 +18,7 @@ import {
   failSuiteFromUncaughtError,
 } from '../../services/failures.js';
 import { reportNativeError } from '../../services/hold-back.js';
+import { createScopedRunner } from '../../services/retry.js';
 import {
   addUncaughtErrorListener,
   removeUncaughtErrorListener,
@@ -23,7 +28,7 @@ import { createOnlyDescribe, skip, todo } from './modifiers.js';
 const getOptions = (input: unknown): DescribeOptions | undefined =>
   !input || typeof input !== 'object' ? undefined : input;
 
-export const describeBase = async (
+const describeBase = async (
   titleOrCallback: string | TestCb,
   callbackOrOptions?: TestCb | DescribeOptions
 ) => {
@@ -45,7 +50,7 @@ export const describeBase = async (
   }
 
   const scopeHoist = peekErrorHoist();
-  const failureScope = peekRetryContext() ?? scopeHoist;
+  const failureScope = (retries.tracker && peekFailureCounter()) ?? scopeHoist;
   const initialFailures = failureScope.failures;
   const initialExitCode = process.exitCode;
 
@@ -92,6 +97,11 @@ export const describeBase = async (
   GLOBAL.runAsOnly = false;
 };
 
+const runScopedSuite = createScopedRunner(describeBase);
+
+const selectSuiteRunner = () =>
+  retries.tracker ? runScopedSuite : describeBase;
+
 const describeCore: Describe = async (
   titleOrCallback: string | TestCb,
   callbackOrOptions?: TestCb | DescribeOptions
@@ -106,11 +116,13 @@ const describeCore: Describe = async (
   )
     return;
 
-  return describeBase(titleOrCallback, callbackOrOptions);
+  const run = retries.tracker ? runScopedSuite : describeBase;
+
+  return run(titleOrCallback, callbackOrOptions);
 };
 
 export const describe = Object.assign(describeCore, {
   todo,
   skip,
-  only: createOnlyDescribe(describeBase),
+  only: createOnlyDescribe(selectSuiteRunner),
 });

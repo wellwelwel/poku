@@ -13,7 +13,7 @@ import { captureAssertions } from '../../src/modules/plugins.js';
 process.exitCode ??= 0;
 
 await describe('Plugin assertion capture', async () => {
-  await it('leaves async storage cold for ordinary assertions and public retries', async () => {
+  await it('leaves the capture storage cold for ordinary assertions and public retries', async () => {
     nodeAssert.strictEqual(assertionCapture.storage, undefined);
     assert.strictEqual(1, 1);
     await retry(1, () => assert.strictEqual(2, 2));

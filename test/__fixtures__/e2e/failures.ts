@@ -1,7 +1,14 @@
 import { strict as nodeAssert } from 'node:assert';
 import { once } from 'node:events';
 import process from 'node:process';
-import { assert, describe } from '../../../../src/modules/index.js';
+import { assert, describe } from '../../../src/modules/index.js';
+
+const leaveUncaught = async (fail: () => void) => {
+  const uncaughtError = once(process, 'uncaughtException');
+
+  setTimeout(fail);
+  await uncaughtError;
+};
 
 export const failAssertion = () => {
   assert.strictEqual(1, 2, 'failed assertion');
@@ -19,12 +26,9 @@ export const failSuite = () => {
   describe('suite', failAssertion);
 };
 
-export const leaveUncaughtError = async () => {
-  const uncaughtError = once(process, 'uncaughtException');
+export const leaveUncaughtError = () => leaveUncaught(throwNativeError);
 
-  setTimeout(throwNativeError);
-  await uncaughtError;
-};
+export const leaveUncaughtAssertion = () => leaveUncaught(failAssertion);
 
 export const leaveUnhandledRejection = async () => {
   const unhandledRejection = once(process, 'unhandledRejection');

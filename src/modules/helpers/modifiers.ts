@@ -34,7 +34,7 @@ const assertOnlyEnabled = (message: string) => {
   exit(1);
 };
 
-export const createOnlyDescribe = (describeBase: Describe): Modifier =>
+export const createOnlyDescribe = (selectRunner: () => Describe): Modifier =>
   (async (
     messageOrCb: string | TestCb | AsyncTestCb,
     cb?: TestCb | AsyncTestCb
@@ -47,12 +47,13 @@ export const createOnlyDescribe = (describeBase: Describe): Modifier =>
 
     if (noItOnly) GLOBAL.runAsOnly = true;
 
-    if (typeof messageOrCb === 'string' && cb)
-      return describeBase(messageOrCb, cb);
-    if (typeof messageOrCb === 'function') return describeBase(messageOrCb);
+    const run = selectRunner();
+
+    if (typeof messageOrCb === 'string' && cb) return run(messageOrCb, cb);
+    if (typeof messageOrCb === 'function') return run(messageOrCb);
   }) as Modifier;
 
-export const createOnlyIt = (itBase: It): Modifier =>
+export const createOnlyIt = (selectRunner: () => It): Modifier =>
   (async (
     messageOrCb: string | TestCb | AsyncTestCb,
     cb?: TestCb | AsyncTestCb
@@ -61,6 +62,8 @@ export const createOnlyIt = (itBase: It): Modifier =>
       "Can't run `it.only` and `test.only` tests without `--only` flag"
     );
 
-    if (typeof messageOrCb === 'string' && cb) return itBase(messageOrCb, cb);
-    if (typeof messageOrCb === 'function') return itBase(messageOrCb);
+    const run = selectRunner();
+
+    if (typeof messageOrCb === 'string' && cb) return run(messageOrCb, cb);
+    if (typeof messageOrCb === 'function') return run(messageOrCb);
   }) as Modifier;

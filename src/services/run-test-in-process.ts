@@ -9,6 +9,7 @@ import { each } from '../configs/each.js';
 import { GLOBAL, inProcessReporters } from '../configs/poku.js';
 import { timeoutMessage } from '../parsers/output.js';
 import { afterEach, beforeEach } from './each.js';
+import { failPendingReruns } from './retry.js';
 import { reportFileResult } from './run-test-common.js';
 
 const stdoutWrite = process.stdout.write.bind(process.stdout);
@@ -106,6 +107,8 @@ export const runTestInProcess = async (
 
     result = false;
   } finally {
+    failPendingReruns();
+
     if (process.exitCode && process.exitCode !== 0) result = false;
 
     if (killTimer) clearTimeout(killTimer);

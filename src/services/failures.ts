@@ -7,7 +7,7 @@ import {
   peekOriginCapture,
 } from '../configs/assertion-capture.js';
 import { errorHoist } from '../configs/error-hoist.js';
-import { failCurrentRetry, peekRetryContext } from '../configs/retry.js';
+import { failCurrentRetry, peekRetryAttempt } from '../configs/retry.js';
 
 const markCaptures = (
   origin: AssertionCaptureState | undefined,
@@ -70,16 +70,16 @@ export const failSuite = (error: unknown): void => {
 };
 
 export const failReportingScope = (error: unknown): void => {
-  const retryContext = peekRetryContext();
+  const retryAttempt = peekRetryAttempt();
 
-  if (retryContext) retryContext.failures++;
+  if (retryAttempt) retryAttempt.failures++;
 
   failCurrentScope(error);
 };
 
 export const hoistToReportingScope = (): void => {
-  const retryContext = peekRetryContext();
+  const retryAttempt = peekRetryAttempt();
 
-  if (retryContext) retryContext.hoisted = true;
+  if (retryAttempt) retryAttempt.hoisted = true;
   else hoistError();
 };

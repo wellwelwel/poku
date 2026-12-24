@@ -1,6 +1,7 @@
 import type { ProcessAssertionOptions } from '../@types/assert.js';
 import { AssertionError } from 'node:assert';
 import { initialReporter, inProcessReporters } from '../configs/poku.js';
+import { failLatestRetry } from '../configs/retry.js';
 import { failCurrentScope } from './failures.js';
 import { holdBackInsideCaptures } from './hold-back.js';
 
@@ -27,7 +28,7 @@ const handleError = (
   error: unknown,
   options: ProcessAssertionOptions
 ): never => {
-  failCurrentScope(error);
+  if (!failLatestRetry()) failCurrentScope(error);
 
   if (error instanceof AssertionError)
     reporterFor('onAssertionFailure').onAssertionFailure({

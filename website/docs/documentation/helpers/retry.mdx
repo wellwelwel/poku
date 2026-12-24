@@ -147,16 +147,26 @@ A healthy test suite should have **zero** `retry` usage. If you find yourself ad
 
 ## How It Works
 
-`retry` uses a **stack-based context** to support nested retries:
+Each `retry` block has its own **asynchronous context**, which separates the failing tests of nested retries and of retries that run at the same time:
 
-- When a test fails inside a `retry` block, it marks the current context as failed
+- When a test fails inside a `retry` block, it marks the current attempt of that block as failed
 - The `retry` function re-executes the entire block up to `attempts` times
 - Nested `retry` blocks work independently, each with their own attempt counter
-- `describe` blocks propagate their failure status to the outermost `retry` context
+- `describe` blocks propagate their failure status to the closest `retry` block around them
 
 <FAQ title='Memory Efficiency'>
 
-`retry` uses **lazy allocation**: the stack is only created when `retry` is first called and reset to `null` when empty. If you never use `retry`, there's zero overhead.
+`retry` uses **lazy allocation**: the context is only created when `retry` is first called and stops being tracked when no `retry` is running. If you never use `retry`, there's zero overhead.
+
+</FAQ>
+
+<FAQ title='Failures Outside the Block'>
+
+A test can start outside every `retry` block while one is running, such as beside it or in the listener of a server created before it. When that test fails, the latest `retry` that is running repeats, and the file fails unless the same test, with the same title and code, runs again and passes. An assertion that fails in a test that started before the block repeats it too, even if the code catches the error.
+
+Give each test its own title, such as by including the value that a loop checks. Otherwise, a test that passes can be taken for the one that failed.
+
+When more than one `retry` is running, use [`AsyncResource.bind`](https://nodejs.org/api/async_context.html#static-method-asyncresourcebindfn-type-thisarg) to keep a listener inside its own block.
 
 </FAQ>
 
