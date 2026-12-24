@@ -51,7 +51,7 @@ A public `retry()` inside a capture keeps its attempts independent. Recovered at
 
 The capture closes when the callback settles. Assertions from unawaited work that outlives it are handled normally; they cannot silently mark an already completed attempt.
 
-Uncaught exceptions and unhandled rejections always fail the process, even when the outcome is discarded. A captured `describe()` or `it()` that is still running when they happen also fails, and so does its capture.
+Uncaught exceptions and unhandled rejections always fail the process, even when the outcome is discarded. When they happen while the callback of a captured `describe()` or `it()` is running, that suite or test also fails, and so does its capture if it is still open. Hooks such as `beforeEach` and `afterEach` run outside the callback of `it()`, so an error that they leave uncaught does not fail the test itself.
 
 Callbacks from a socket, timer, or emitter created before the capture need explicit binding:
 
