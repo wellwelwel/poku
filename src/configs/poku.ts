@@ -1,7 +1,5 @@
 import type {
-  ConfigFile,
-  ConfigJSONFile,
-  Configs,
+  Global,
   ReporterPlugin,
   Runtime,
   States,
@@ -24,18 +22,13 @@ export const timespan = getSharedState<Timespan>('timespan', {
   duration: 0,
 });
 
-export const errorHoist = getSharedState('errorHoist', {
-  depth: 0,
-  failed: false,
-});
-
 export const VERSION = '0.0.0-placeholder';
 
 export const deepOptions = getSharedState<string[]>('deepOptions', []);
 
 export const activeRuns = getSharedState('activeRuns', { count: 0 });
 
-export const GLOBAL = getSharedState('GLOBAL', {
+export const GLOBAL = getSharedState<Global>('GLOBAL', {
   cwd,
   configs: {
     filter: undefined,
@@ -54,16 +47,16 @@ export const GLOBAL = getSharedState('GLOBAL', {
     afterEach: undefined,
     testNamePattern: envToRegExp(env.POKU_TEST_NAME_PATTERN),
     testSkipPattern: envToRegExp(env.POKU_TEST_SKIP_PATTERN),
-  } as Configs,
-  configFile: undefined as string | undefined,
-  configsFromFile: Object.create(null) as ConfigFile | ConfigJSONFile,
+  },
+  configFile: undefined,
+  configsFromFile: Object.create(null),
   reporter:
     reporter[
       env.POKU_REPORTER && env.POKU_REPORTER in reporter
         ? env.POKU_REPORTER
         : 'poku'
     ](),
-  envFile: undefined as string | undefined,
+  envFile: undefined,
   runtime: (env.POKU_RUNTIME || getRuntime()) as Runtime,
   runAsOnly: false,
 });

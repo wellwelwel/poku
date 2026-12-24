@@ -1,18 +1,23 @@
+import type { ErrorHoist } from './error-hoist.js';
+
 export type AssertionCaptureContext = {
   bind: <Receiver, Arguments extends unknown[], Result>(
-    callback: (this: Receiver, ...args: Arguments) => Result
-  ) => (this: Receiver, ...args: Arguments) => Result;
+    callback: (this: Receiver, ...callbackArguments: Arguments) => Result
+  ) => (this: Receiver, ...callbackArguments: Arguments) => Result;
 };
 
-export type AssertionCaptureResult<Value> = (
+export type AssertionCaptureOutcome<Value> =
   | { status: 'passed'; value: Value }
-  | { status: 'failed'; error: unknown }
-) & { report: () => void };
+  | { status: 'failed'; error: unknown };
 
-export type AssertionCaptureState = {
+export type AssertionCaptureResult<Value> = AssertionCaptureOutcome<Value> & {
+  report: () => void;
+};
+
+export type AssertionCaptureState = ErrorHoist & {
   parent: AssertionCaptureState | undefined;
   closed: boolean;
-  failed: boolean;
+  failures: number;
   error: unknown;
   reports: Array<() => void>;
 };

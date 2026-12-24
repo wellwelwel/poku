@@ -17,7 +17,7 @@ if (scenario === 'capture-in-retry') {
 } else {
   const result = await captureAssertions(async () => {
     if (scenario.startsWith('it-')) {
-      await it('captured test', () => {
+      it('captured test', () => {
         if (scenario.includes('error')) throw new Error('native test failure');
         assert.strictEqual(1, 2, 'captured assertion failure');
       });
@@ -32,7 +32,7 @@ if (scenario === 'capture-in-retry') {
           scenario.includes('exhaust') ? 3 : 2,
           `attempt ${attempts}`
         );
-      if (scenario.startsWith('retry-it-')) await it('retry test', check);
+      if (scenario.startsWith('retry-it-')) it('retry test', check);
       else if (scenario === 'retry-caught-recover') {
         try {
           check();

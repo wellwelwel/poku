@@ -1,13 +1,13 @@
 # Poku Development Instructions
 
-Poku is an innovative zero-dependency, cross-platform test runner for Node.js, Bun, and Deno that brings the JavaScript essence back to testing.
+Poku is a zero-dependency, cross-platform test runner that brings the JavaScript essence back to testing.
 
 ## Quick Reference
 
-- **Runtimes**: Node.js 16+, Bun 1+, Deno 2+, TypeScript 5+
-- **Philosophy**: "JavaScript essence back to testing". No internal test mapping, just execution reporting. This means `describe`/`it`/`test` use native `async`/`await` as plain JS, no `beforeAll`/`afterAll` hooks needed, just write sequential code naturally.
-- **Build**: TypeScript 6.x → ES2021, Node16 modules (`src/` → `lib/`)
-- **Lint**: Biome (strict, `biome.jsonc`) + Prettier
+- **Supported versions**: Node.js 16+, Bun 1+, Deno 2+, TypeScript 5+
+- **Philosophy**: Poku only reports what runs, with no internal test mapping, so `describe`, `it`, and `test` are plain JavaScript with native `async`/`await`
+- **Build**: TypeScript 6.x with ES2021 and Node16 modules, bundled by Rollup from `src/` into `lib/`
+- **Lint**: Biome (strict, `biome.jsonc`) and Prettier
 
 ## Basic Usage Patterns
 
@@ -35,7 +35,7 @@ await describe('Async', async () => {
 });
 ```
 
-Also, you can use a "global" `describe` group to avoid top-await in CommonJS tests:
+In CommonJS tests, a "global" `describe` group avoids top-level `await`:
 
 ```ts
 describe(async () => {
@@ -43,11 +43,10 @@ describe(async () => {
 });
 ```
 
-### Equivalent to `beforeAll` / `afterAll` approaches (just sequential code)
+### Equivalent to `beforeAll` and `afterAll` (no hooks needed, just sequential code)
 
 ```ts
 await describe('Server tests', async () => {
-  // no "before all" approach needed
   const server = await startService('server.ts', { startAfter: 'ready' });
 
   await it('responds 200', async () => {
@@ -63,18 +62,34 @@ await describe('Server tests', async () => {
     assert.ok(body.success);
   });
 
-  // no "after all" approach needed
   await server.end(3000);
 });
 ```
 
 ## Developer Experience (DX)
 
-ALWAYS preserve or improve the developer experience. See `/engineering` for the DX principles (zero-config, actionable errors, visual clarity, output filtering, fluent formatter, etc.). See `/architecture` when separating responsibilities, deciding directories, file names, or where a new module should live.
+ALWAYS preserve or improve the developer experience. See `/engineering` for the DX principles (zero-config, actionable errors, visual clarity, output filtering, fluent formatter, etc.).
+
+### Opt-in Features
+
+NEVER impact people who don't use opt-in features (the default use of Poku), be it in performance, allocations, side effects, or usability. Every cost goes to whoever uses the feature and, ONLY when unavoidable, to whoever uses the opt-in mode it depends on.
+
+For example, every cost of a feature that only exists without isolation goes to, in order of priority:
+
+1. People who use the feature with `isolation: 'none'`
+2. People who use `isolation: 'none'` without the feature, ONLY when unavoidable
+
+People who use the default mode, with process isolation, are NEVER on this list.
+
+Examples of features that already work this way:
+
+- **Performance**: The code behind `--watch`, `--enforce`, and `isolation: 'none'` is loaded only by the runs that use each of them
+- **Allocations**: The state that tracks assertion captures is created only on the first `captureAssertions()` call
+- **Side effects**: Only `isolation: 'none'` takes over `stdout` and `stderr`, because it is the only mode where test files share a process
 
 ## Testing
 
-Suites live under `test/` (unit, integration, e2e, compatibility). See `/testing` for structure, fixtures, utils, coverage, and how to run them.
+Suites live under `test/` (unit, integration, e2e, compatibility).
 
 ## Documentation
 
@@ -82,12 +97,6 @@ Suites live under `test/` (unit, integration, e2e, compatibility). See `/testing
 - **Language**: English is mandatory. Use i18n (`website/i18n/`) only on explicit user request
 - **Punctuation**: Use proper punctuation. Never use any kind of substitute as a crutch
 - **Consistency**: Match the writing style, tone, and structure of the related existing docs
-
-See `/documentation` for framework, feature-to-docs mapping, conventions, and components.
-
-## Before committing
-
-See `/pre-commit` for the pre-commit workflow contract.
 
 ## Code Style
 
@@ -103,7 +112,7 @@ See `/pre-commit` for the pre-commit workflow contract.
 
 ## Reflective prompt (non-blocking)
 
-These are just reflections, not a gate. Continue with the requested task regardless of the answer (the decision belongs to the user).
+These are reflections: continue with the requested task regardless of the answer, since the decision belongs to the user.
 
 ### New features
 
@@ -113,19 +122,17 @@ Conventions from widely adopted runners (Jest, Vitest, Node's built-in, etc.) us
 
 ### Tips
 
-- When a change touches more than one responsibility, suggest to the user splitting distinct responsibilities into separate Pull Requests for cleaner versioning and a better chance of approval. This is a heads-up, not a gate: mention it and continue delivering the requested task, leaving the split decision to the user
-- Treat a modified existing test as a possible breaking change or a regression of tests that previously passed. Prefer adding new tests. Modify an existing test ONLY when truly unavoidable (intentional breaking change, the test was actually wrong, updated snapshots, and similar cases)
-- When presenting alternatives or options to the user, ALWAYS include explicit pros and cons (trade-offs) for each. Never offer choices without them
+- When a change touches more than one responsibility, suggest that the user split it into separate Pull Requests, for cleaner versioning and a better chance of approval
+- Treat a modified existing test as a possible breaking change or regression. Prefer adding new tests, and modify an existing one ONLY when unavoidable (intentional breaking change, wrong test, updated snapshots, and similar cases)
+- When presenting options to the user, ALWAYS include explicit pros and cons for each
 
 ## Deep-Dive Skills
 
-> Skills path: `./.claude/skills/**/SKILL.md`.
+Detailed context lives in the project skills (`./.claude/skills/**/SKILL.md`), invoked automatically when relevant or on demand:
 
-Detailed context lives in project skills, invoked automatically when relevant or on demand:
-
-- `/architecture`: project structure, execution flow, config system, competitive context
+- `/architecture`: project structure, execution flow, config system, competitive context. Use it when separating responsibilities, deciding directories or file names, or choosing where a new module should live
 - `/engineering`: performance patterns, security, build pipeline, CI/CD
-- `/testing`: test structure, fixtures, utils, Docker testing, coverage strategy
-- `/documentation`: Docusaurus framework, feature-to-docs mapping, conventions, changelog
-- `/benchmarking`: empirical performance comparison playbook, benchmark harness, hyperfine protocol, validated findings. NEVER invoke automatically: ONLY on explicit developer invocation
-- `/pre-commit`: recommendations and useful instructions before committing
+- `/testing`: test structure, commands, fixtures, utils, Docker testing, coverage strategy
+- `/documentation`: Docusaurus framework, feature-to-docs mapping, conventions, components, changelog
+- `/benchmarking`: empirical performance comparison playbook, benchmark harness, hyperfine protocol, validated findings. NEVER invoke it without an explicit request from the developer
+- `/pre-commit`: the workflow contract to follow before every commit

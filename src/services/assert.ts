@@ -1,88 +1,63 @@
 import type { ProcessAssertionOptions } from '../@types/assert.js';
 import { AssertionError } from 'node:assert';
-import process from 'node:process';
-import {
-  deferToCapture,
-  peekAssertionCapture,
-} from '../configs/assertion-capture.js';
 import { initialReporter, inProcessReporters } from '../configs/poku.js';
-import { peekRetryContext } from '../configs/retry.js';
-import { holdBackInsideCaptures } from './assertion-capture.js';
+import { failCurrentScope } from './failures.js';
+import { holdBackInsideCaptures } from './hold-back.js';
 
-const assertProcessor = () => {
-  const reporter =
-    inProcessReporters[inProcessReporters.length - 1] ?? initialReporter;
+const inProcessReporterOr = (fallback: typeof initialReporter) =>
+  inProcessReporters.length > 0
+    ? inProcessReporters[inProcessReporters.length - 1]
+    : fallback;
 
-  const reporterFor = (event: 'onAssertionSuccess' | 'onAssertionFailure') => {
-    const activeReporter =
-      inProcessReporters.length > 0
-        ? inProcessReporters[inProcessReporters.length - 1]
-        : reporter;
+const loadTimeReporter = inProcessReporterOr(initialReporter);
 
-    return activeReporter[event] ? activeReporter : initialReporter;
-  };
+const reporterFor = (event: 'onAssertionSuccess' | 'onAssertionFailure') => {
+  const reporter = inProcessReporterOr(loadTimeReporter);
 
-  const handleSuccess = ({ message }: ProcessAssertionOptions) => {
-    if (typeof message !== 'string') return;
-
-    holdBackInsideCaptures(
-      reporterFor('onAssertionSuccess')
-    ).onAssertionSuccess({ message });
-  };
-
-  const recordError = (
-    error: unknown,
-    options: ProcessAssertionOptions,
-    failureReporter = reporterFor('onAssertionFailure')
-  ): void => {
-    const capture = peekAssertionCapture();
-    if (capture) {
-      capture.failed = true;
-      capture.error = error;
-      deferToCapture(capture, () =>
-        recordError(error, options, failureReporter)
-      );
-      return;
-    }
-
-    const ctx = peekRetryContext();
-    if (ctx) ctx.failed = true;
-    else process.exitCode = 1;
-
-    if (error instanceof AssertionError)
-      failureReporter.onAssertionFailure({ assertOptions: options, error });
-  };
-
-  const handleError = (
-    error: unknown,
-    options: ProcessAssertionOptions
-  ): never => {
-    recordError(error, options);
-    throw error;
-  };
-
-  const processAssert = (cb: () => void, options: ProcessAssertionOptions) => {
-    try {
-      cb();
-      handleSuccess(options);
-    } catch (error) {
-      handleError(error, options);
-    }
-  };
-
-  const processAsyncAssert = async (
-    cb: () => Promise<void>,
-    options: ProcessAssertionOptions
-  ) => {
-    try {
-      await cb();
-      handleSuccess(options);
-    } catch (error) {
-      handleError(error, options);
-    }
-  };
-
-  return { processAssert, processAsyncAssert };
+  return holdBackInsideCaptures(reporter[event] ? reporter : initialReporter);
 };
 
-export const { processAssert, processAsyncAssert } = assertProcessor();
+const handleSuccess = ({ message }: ProcessAssertionOptions) => {
+  if (typeof message !== 'string') return;
+
+  reporterFor('onAssertionSuccess').onAssertionSuccess({ message });
+};
+
+const handleError = (
+  error: unknown,
+  options: ProcessAssertionOptions
+): never => {
+  failCurrentScope(error);
+
+  if (error instanceof AssertionError)
+    reporterFor('onAssertionFailure').onAssertionFailure({
+      assertOptions: options,
+      error,
+    });
+
+  throw error;
+};
+
+export const processAssert = (
+  callback: () => void,
+  options: ProcessAssertionOptions
+) => {
+  try {
+    callback();
+    handleSuccess(options);
+  } catch (error) {
+    handleError(error, options);
+  }
+};
+
+export const processAsyncAssert = async (
+  callback: () => Promise<void>,
+  options: ProcessAssertionOptions
+) => {
+  try {
+    await callback();
+    handleSuccess(options);
+  } catch (error) {
+    handleError(error, options);
+  }
+};

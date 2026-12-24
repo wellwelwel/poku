@@ -296,4 +296,85 @@ await describe('Plugin assertion capture', async () => {
       process.exitCode = previousExitCode ?? 0;
     }
   });
+
+  await it('hands the latest error of a reported capture to the enclosing one', async () => {
+    const previousExitCode = process.exitCode;
+    const result = await captureAssertions(async () => {
+      const nested = await captureAssertions(() => {
+        it('older failure', () => {
+          throw new Error('older');
+        });
+
+        it('latest failure', () => {
+          assert.strictEqual(1, 2, 'latest');
+        });
+      });
+
+      nested.report();
+    });
+
+    if (result.status !== 'failed')
+      throw new Error('Expected a failed capture');
+
+    nodeAssert.ok(result.error instanceof AssertionError);
+    nodeAssert.strictEqual(process.exitCode, previousExitCode);
+  });
+
+  await it('stops at an exhausted retry with the error of its final attempt', async () => {
+    const previousExitCode = process.exitCode;
+
+    let attempts = 0;
+    let continued = false;
+
+    const result = await captureAssertions(async () => {
+      await retry(2, () => {
+        attempts++;
+
+        if (attempts === 1) throw new Error('discarded attempt');
+
+        it('final attempt', () => {
+          assert.strictEqual(1, 2);
+        });
+      });
+
+      continued = true;
+    });
+
+    if (result.status !== 'failed')
+      throw new Error('Expected a failed capture');
+
+    nodeAssert.ok(result.error instanceof AssertionError);
+    nodeAssert.strictEqual(continued, false);
+    nodeAssert.strictEqual(process.exitCode, previousExitCode);
+  });
+
+  await it('reports only what failed before the capture ended', async () => {
+    const originalFailure = GLOBAL.reporter.onAssertionFailure;
+    const previousExitCode = process.exitCode;
+
+    GLOBAL.reporter.onAssertionFailure = () => {};
+
+    try {
+      let failLater!: () => void;
+
+      const { report } = await captureAssertions(({ bind }) => {
+        failLater = bind(() => {
+          try {
+            assert.strictEqual(1, 2);
+          } catch {}
+        });
+
+        throw new Error('native failure');
+      });
+
+      failLater();
+
+      const { status } = await captureAssertions(report);
+
+      nodeAssert.strictEqual(status, 'passed');
+    } finally {
+      GLOBAL.reporter.onAssertionFailure = originalFailure;
+      process.exitCode = previousExitCode ?? 0;
+    }
+  });
 });
