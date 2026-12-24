@@ -1,5 +1,6 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import process from 'node:process';
 import {
   LIB_CJS,
   LIB_ESM,
@@ -8,6 +9,7 @@ import {
 import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
 import { it } from '../../src/modules/helpers/it.js';
+import { sleep } from '../../src/modules/helpers/wait-for.js';
 
 skipUnlessBuilt();
 
@@ -115,6 +117,21 @@ describe('Dual-bundle state isolation (#1111 regression)', async () => {
         delta,
         { passed: 1, failed: 1 },
         'ESM context.results must reflect the run performed by cjs.poku()'
+      );
+    });
+
+    await it('retry() from ESM must release its exit listener when it() from CJS ends last', async () => {
+      const listeners = process.listenerCount('exit');
+
+      await esmBundle.retry(1, () => {
+        cjsBundle.it(() => {});
+      });
+      await sleep(1);
+
+      assert.strictEqual(
+        process.listenerCount('exit'),
+        listeners,
+        'the retry must leave no exit listener behind'
       );
     });
   } finally {

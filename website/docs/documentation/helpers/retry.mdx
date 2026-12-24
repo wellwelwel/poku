@@ -150,7 +150,6 @@ A healthy test suite should have **zero** `retry` usage. If you find yourself ad
 Each `retry` block has its own **asynchronous context**, which separates the failing tests of nested retries and of retries that run at the same time:
 
 - When a test fails inside a `retry` block, it marks the current attempt of that block as failed
-- When a test fails outside every `retry` block, it fails the file, even while a `retry` is running
 - The `retry` function re-executes the entire block up to `attempts` times
 - Nested `retry` blocks work independently, each with their own attempt counter
 - `describe` blocks propagate their failure status to the closest `retry` block around them
@@ -161,34 +160,13 @@ Each `retry` block has its own **asynchronous context**, which separates the fai
 
 </FAQ>
 
-<FAQ title='Event Listeners'>
+<FAQ title='Failures Outside the Block'>
 
-A server or connection created before the `retry` block calls its listeners from outside of it:
+A test can start outside every `retry` block while one is running, such as beside it or in the listener of a server created before it. When that test fails, the latest `retry` that is running repeats, and the file fails unless the same test, with the same title and code, runs again and passes. An assertion that fails in a test that started before the block repeats it too, even if the code catches the error.
 
-- When an assertion fails in such a listener, the latest `retry` that is running repeats
-- When a test that starts in such a listener fails, it fails the file
+Give each test its own title, such as by including the value that a loop checks. Otherwise, a test that passes can be taken for the one that failed.
 
-The assertions of a test that started before the block follow the first rule too. Use [`AsyncResource.bind`](https://nodejs.org/api/async_context.html#static-method-asyncresourcebindfn-type-thisarg) to keep a listener inside the block:
-
-```ts
-import { AsyncResource } from 'node:async_hooks';
-import { assert, it, retry } from 'poku';
-
-await retry(3, () => {
-  return new Promise<void>((resolve) => {
-    server.once(
-      'request',
-      AsyncResource.bind((request) => {
-        it('receives a token', () => {
-          assert.ok(request.headers.authorization);
-        });
-
-        resolve();
-      })
-    );
-  });
-});
-```
+When more than one `retry` is running, use [`AsyncResource.bind`](https://nodejs.org/api/async_context.html#static-method-asyncresourcebindfn-type-thisarg) to keep a listener inside its own block.
 
 </FAQ>
 

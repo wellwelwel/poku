@@ -6,7 +6,7 @@ import { indentation } from '../../configs/indentation.js';
 import { GLOBAL } from '../../configs/poku.js';
 import {
   failCurrentRetry,
-  peekRetryAttempt,
+  peekFailureCounter,
   retries,
 } from '../../configs/retry.js';
 import { checkNoOnly } from '../../parsers/callback.js';
@@ -50,7 +50,7 @@ const describeBase = async (
   }
 
   const scopeHoist = peekErrorHoist();
-  const failureScope = peekRetryAttempt() ?? scopeHoist;
+  const failureScope = (retries.tracker && peekFailureCounter()) ?? scopeHoist;
   const initialFailures = failureScope.failures;
   const initialExitCode = process.exitCode;
 

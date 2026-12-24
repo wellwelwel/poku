@@ -16,8 +16,10 @@ import {
 import { indentation } from '../../configs/indentation.js';
 import { GLOBAL } from '../../configs/poku.js';
 import {
-  failClosestRetry,
+  failBlockBeside,
   failCurrentRetry,
+  failLatestRetry,
+  insideRetryScope,
   peekRetryAttempt,
   retries,
 } from '../../configs/retry.js';
@@ -114,7 +116,10 @@ export const itBase = async (
           const testScope = retries.tracker?.storage.getStore();
 
           const recordUncaughtFailure = (error: unknown): void => {
-            if (!failClosestRetry(testScope)) recordFailure(error);
+            if (failBlockBeside(testScope) || failLatestRetry(testScope))
+              return;
+
+            insideRetryScope(testScope, () => recordFailure(error));
           };
 
           let scopeHoist: ErrorHoist = errorHoist;
@@ -152,8 +157,9 @@ export const itBase = async (
 
             if (!insideDescribe) removeUncaughtErrorListener(onUncaughtError);
             else if (scopeHoist.failed) {
-              if (!failCurrentRetry()) success = false;
+              if (!peekRetryAttempt()) success = false;
 
+              failCurrentRetry();
               scopeHoist.failed = false;
             }
           }

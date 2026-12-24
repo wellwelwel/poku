@@ -1,7 +1,9 @@
+import { ext, inspectPoku, stripAnsi } from '../__utils__/capture-cli.test.js';
 import { runFixture } from '../__utils__/run-fixture.test.js';
 import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
 import { it } from '../../src/modules/helpers/it.js';
+import { getRuntime } from '../../src/parsers/get-runtime.js';
 
 const failedTest = ['◌ test', '✘ failed assertion [fail]', '● test [success]'];
 
@@ -18,12 +20,37 @@ const recoveredTest = [
   '✔ Retry succeeded [success]',
 ];
 
+const flakyOrphanTest = ['◌ test', '✘ flaky assertion [fail]', '● test [fail]'];
+
 const recoveredInnerRetry = [
   '↻ Retry 1/3',
   '↻ Retry 1/2',
   ...flakyTest,
   '↻ Retry 2/2',
   ...recoveredTest,
+];
+
+const recoveredOrphanTest = [
+  '↻ Retry 1/3',
+  '↻ Retry 1/2',
+  ...flakyOrphanTest,
+  '↻ Retry 2/2',
+  ...recoveredTest,
+];
+
+const recoveredOrphanSuite = [
+  '↻ Retry 1/3',
+  '↻ Retry 1/2',
+  '◌ suite',
+  ...flakyOrphanTest,
+  '● suite [fail]',
+  '↻ Retry 2/2',
+  '◌ suite',
+  '◌ test',
+  '✔ flaky assertion [success]',
+  '● test [success]',
+  '● suite [success]',
+  '✔ Retry succeeded [success]',
 ];
 
 const matchScenario = async (
@@ -139,12 +166,12 @@ for (const isolation of ['process', 'none']) {
         ],
       },
       {
-        scenario: 'earlier-test',
-        description: 'repeats without recovering a test that began before it',
+        scenario: 'outside-test',
+        description: 'repeats without recovering a test outside it',
         exitCode: 1,
         events: [
-          '◌ test',
           '↻ Retry 1/3',
+          '◌ test',
           '✘ failed assertion [fail]',
           '● test [fail]',
           '↻ Retry 2/3',
@@ -152,56 +179,15 @@ for (const isolation of ['process', 'none']) {
         ],
       },
       {
-        scenario: 'outside-test',
-        description: 'repeats no retry for a test outside it',
+        scenario: 'unfinished-retry',
+        description: 'fails with a test outside a retry that never ends',
         exitCode: 1,
         events: [
-          '↻ Retry 1/3',
+          '↻ Retry 1/2',
           '◌ test',
           '✘ failed assertion [fail]',
           '● test [fail]',
         ],
-      },
-      {
-        scenario: 'outside-caught-test',
-        description: 'fails with an assertion that a test outside it catches',
-        exitCode: 1,
-        events: [
-          '↻ Retry 1/3',
-          '◌ test',
-          '✘ failed assertion [fail]',
-          '● test [success]',
-        ],
-      },
-      {
-        scenario: 'outside-suite',
-        description: 'repeats no retry for a suite outside it',
-        exitCode: 1,
-        events: [
-          '↻ Retry 1/3',
-          '◌ suite',
-          '✘ failed assertion [fail]',
-          '● suite [fail]',
-        ],
-      },
-      {
-        scenario: 'outside-uncaught-suite',
-        description: 'repeats no retry for an uncaught assertion outside it',
-        exitCode: 1,
-        events: [
-          '↻ Retry 1/3',
-          '◌ suite',
-          '◌ test',
-          '✘ failed assertion [fail]',
-          '● test [fail]',
-          '● suite [fail]',
-        ],
-      },
-      {
-        scenario: 'outside-report',
-        description: 'repeats no retry for a capture reported outside it',
-        exitCode: 1,
-        events: ['↻ Retry 1/3', '✘ failed assertion [fail]'],
       },
     ]) {
       await it(description, () =>
@@ -216,31 +202,181 @@ for (const isolation of ['process', 'none']) {
   });
 }
 
-await describe('Overlapping retries with --only', async () => {
+await describe('Failures outside a running retry', async () => {
   for (const { scenario, description, events } of [
     {
-      scenario: 'outside-only-test',
-      description: 'repeats no retry for a test outside it',
+      scenario: 'earlier-test',
+      description: 'repeats without recovering a test that began before it',
+      events: [
+        '◌ test',
+        '↻ Retry 1/3',
+        '✘ failed assertion [fail]',
+        '● test [fail]',
+        '↻ Retry 2/3',
+        '✔ Retry succeeded [success]',
+      ],
+    },
+    {
+      scenario: 'outside-caught-test',
+      description: 'fails with an assertion that a test outside it catches',
       events: [
         '↻ Retry 1/3',
         '◌ test',
         '✘ failed assertion [fail]',
-        '● test [fail]',
+        '● test [success]',
+        '↻ Retry 2/3',
+        '✔ Retry succeeded [success]',
       ],
     },
     {
-      scenario: 'outside-only-suite',
-      description: 'repeats no retry for a suite outside it',
+      scenario: 'outside-identical-tests',
+      description: 'does not recover a test through an identical one',
+      events: [
+        '↻ Retry 1/3',
+        ...flakyOrphanTest,
+        '◌ test',
+        '✔ flaky assertion [success]',
+        '● test [success]',
+        '↻ Retry 2/3',
+        '✔ Retry succeeded [success]',
+      ],
+    },
+    {
+      scenario: 'outside-shared-test',
+      description: 'does not recover a test through an identical one in it',
+      events: [
+        '↻ Retry 1/2',
+        ...flakyOrphanTest,
+        '↻ Retry 2/2',
+        ...recoveredTest,
+      ],
+    },
+    {
+      scenario: 'outside-next-retry',
+      description: 'does not recover a test through an identical one beside',
+      events: [
+        '↻ Retry 1/2',
+        ...flakyOrphanTest,
+        '↻ Retry 1/2',
+        '◌ test',
+        '✔ flaky assertion [success]',
+        '● test [success]',
+        '↻ Retry 2/2',
+        '✔ Retry succeeded [success]',
+      ],
+    },
+    {
+      scenario: 'outside-ended-retry',
+      description: 'does not recover a test because another retry ends',
+      events: [
+        '↻ Retry 1/2',
+        '↻ Retry 1/2',
+        ...flakyOrphanTest,
+        '◌ test',
+        '✔ flaky assertion [success]',
+        '● test [success]',
+        '↻ Retry 2/2',
+        '✔ Retry succeeded [success]',
+      ],
+    },
+    {
+      scenario: 'outside-same-title',
+      description: 'does not recover a test through one with its title',
+      events: [
+        '↻ Retry 1/2',
+        '◌ test',
+        '✘ failed assertion [fail]',
+        '● test [fail]',
+        '↻ Retry 2/2',
+        '◌ test',
+        '● test [success]',
+        '✔ Retry succeeded [success]',
+      ],
+    },
+    {
+      scenario: 'unfinished-rerun',
+      description: 'does not recover a test that never ends when it repeats',
+      events: [
+        '↻ Retry 1/2',
+        '◌ test',
+        '✘ failed assertion [fail]',
+        '● test [fail]',
+        '↻ Retry 2/2',
+        '◌ test',
+      ],
+    },
+    {
+      scenario: 'outside-suite',
+      description: 'repeats without recovering a suite outside it',
       events: [
         '↻ Retry 1/3',
         '◌ suite',
         '✘ failed assertion [fail]',
         '● suite [fail]',
+        '↻ Retry 2/3',
+        '✔ Retry succeeded [success]',
       ],
+    },
+    {
+      scenario: 'outside-uncaught-suite',
+      description: 'repeats without recovering an uncaught assertion',
+      events: [
+        '↻ Retry 1/3',
+        '◌ suite',
+        '◌ test',
+        '✘ failed assertion [fail]',
+        '● test [fail]',
+        '● suite [fail]',
+        '↻ Retry 2/3',
+        '✔ Retry succeeded [success]',
+      ],
+    },
+    {
+      scenario: 'outside-report',
+      description: 'repeats no retry for a capture reported outside it',
+      events: ['↻ Retry 1/3', '✘ failed assertion [fail]'],
     },
   ]) {
     await it(description, () =>
-      matchScenario({ RETRY_SCENARIO: scenario }, '--only', 1, events)
+      matchScenario(
+        { RETRY_SCENARIO: scenario },
+        '--isolation=process',
+        1,
+        events
+      )
+    );
+  }
+});
+
+await describe('A retry that outlives its file', async () => {
+  await it('fails only the next file whose test fails', async () => {
+    const { exitCode, stdout } = await inspectPoku(
+      `unfinished-retry.test.${ext} failed-test.test.${ext} --isolation=none`,
+      { cwd: 'test/__fixtures__/e2e/retry' }
+    );
+    const output = stripAnsi(stdout);
+
+    assert.strictEqual(exitCode, 1, 'Exit code');
+    assert.match(output, /PASS › 1/, 'Passed files');
+    assert.match(output, /1\) failed-test\.test/, 'Failed file');
+  });
+});
+
+await describe('Retries with --only', async () => {
+  for (const { scenario, description, events } of [
+    {
+      scenario: 'only-test-in-callback',
+      description: 'recovers a test that starts in a callback from outside',
+      events: recoveredOrphanTest,
+    },
+    {
+      scenario: 'only-suite-in-callback',
+      description: 'recovers a suite that starts in a callback from outside',
+      events: recoveredOrphanSuite,
+    },
+  ]) {
+    await it(description, () =>
+      matchScenario({ RETRY_SCENARIO: scenario }, '--only', 0, events)
     );
   }
 });
@@ -278,8 +414,27 @@ for (const error of ['exception', 'rejection']) {
       },
       {
         scenario: 'outside-uncaught',
-        description: 'repeats no retry when a test outside it leaves it',
-        events: ['↻ Retry 1/3', '◌ test', '● test [fail]'],
+        description: 'repeats without recovering a test outside it',
+        events: [
+          '↻ Retry 1/3',
+          '◌ test',
+          '● test [fail]',
+          '↻ Retry 2/3',
+          '✔ Retry succeeded [success]',
+        ],
+      },
+      {
+        scenario: 'uncaught-in-callback',
+        description: 'repeats a test that starts in a callback from outside',
+        events: [
+          '↻ Retry 1/3',
+          '↻ Retry 1/2',
+          '◌ test',
+          '● test [fail]',
+          '↻ Retry 2/2',
+          ...erroredTest,
+          '✔ Retry succeeded [success]',
+        ],
       },
       {
         scenario: 'nested-uncaught',
@@ -304,6 +459,47 @@ for (const error of ['exception', 'rejection']) {
     }
   });
 }
+
+await describe('An uncaught error beside a running test', async () => {
+  const error = getRuntime() === 'deno' ? 'rejection' : 'exception';
+
+  for (const { scenario, description, events } of [
+    {
+      scenario: 'uncaught-beside-test',
+      description: 'repeats only the retry whose test leaves it',
+      events: [
+        '↻ Retry 1/2',
+        '◌ test',
+        '↻ Retry 1/3',
+        '◌ another test',
+        '● test [success]',
+        '↻ Retry 2/2',
+        ...erroredTest,
+        '✔ Retry succeeded [success]',
+        '● another test [success]',
+      ],
+    },
+    {
+      scenario: 'uncaught-beside-outside-test',
+      description: 'repeats only the retry that leaves it outside its tests',
+      events: [
+        '↻ Retry 1/3',
+        ...erroredTest,
+        '↻ Retry 2/3',
+        '✔ Retry succeeded [success]',
+      ],
+    },
+  ]) {
+    await it(description, () =>
+      matchScenario(
+        { RETRY_SCENARIO: scenario, RETRY_ERROR: error },
+        '--isolation=process',
+        1,
+        events
+      )
+    );
+  }
+});
 
 await describe('Failures that a retry owns', async () => {
   for (const { scenario, description, exitCode, events } of [
@@ -430,21 +626,84 @@ await describe('Failures that a retry owns', async () => {
     },
     {
       scenario: 'test-in-callback',
-      description: 'does not own a test that starts in a callback from outside',
-      exitCode: 1,
+      description: 'recovers a test that starts in a callback from outside',
+      exitCode: 0,
+      events: recoveredOrphanTest,
+    },
+    {
+      scenario: 'suite-in-callback',
+      description: 'recovers a suite that starts in a callback from outside',
+      exitCode: 0,
+      events: recoveredOrphanSuite,
+    },
+    {
+      scenario: 'test-in-callback-inside-suite',
+      description: 'passes the suite around a test that it recovers',
+      exitCode: 0,
+      events: ['◌ suite', ...recoveredOrphanTest, '● suite [success]'],
+    },
+    {
+      scenario: 'test-in-callback-beside-suite',
+      description: 'recovers a test while a healthy suite ends beside it',
+      exitCode: 0,
+      events: [
+        '↻ Retry 1/2',
+        '◌ suite',
+        ...flakyOrphanTest,
+        '● suite [success]',
+        '↻ Retry 2/2',
+        ...recoveredTest,
+      ],
+    },
+    {
+      scenario: 'test-in-callback-beside-retry',
+      description: 'recovers a test after another retry begins beside it',
+      exitCode: 0,
+      events: [
+        '↻ Retry 1/2',
+        ...flakyOrphanTest,
+        '↻ Retry 1/2',
+        '↻ Retry 2/2',
+        ...recoveredTest,
+      ],
+    },
+    {
+      scenario: 'test-in-reused-callback',
+      description: 'recovers a test in a callback of a retry that ended',
+      exitCode: 0,
       events: [
         '↻ Retry 1/3',
         '↻ Retry 1/2',
-        '◌ test',
-        '✘ flaky assertion [fail]',
-        '● test [fail]',
+        '↻ Retry 1/2',
+        ...flakyOrphanTest,
+        '↻ Retry 2/2',
+        ...recoveredTest,
+      ],
+    },
+    {
+      scenario: 'late-test-in-callback',
+      description: 'recovers a test in a callback that outlives the inner one',
+      exitCode: 0,
+      events: [
+        '↻ Retry 1/3',
+        '↻ Retry 1/2',
+        ...flakyOrphanTest,
+        '↻ Retry 2/3',
+        '↻ Retry 1/2',
+        ...recoveredTest,
       ],
     },
     {
       scenario: 'bound-callback',
-      description: 'recovers a test that starts in a bound callback',
+      description: 'recovers a test in a bound callback beside another retry',
       exitCode: 0,
-      events: recoveredInnerRetry,
+      events: [
+        '↻ Retry 1/2',
+        '↻ Retry 1/3',
+        ...flakyTest,
+        '↻ Retry 2/2',
+        ...recoveredTest,
+      ],
     },
   ]) {
     await it(description, () =>

@@ -14,9 +14,21 @@ export type RetryAttempt = {
 export type RetryScope = {
   parent: RetryScope | undefined;
   attempt: RetryAttempt | undefined;
+  adoption: RetryAdoption | undefined;
+};
+
+export type RetryAttempts = Map<RetryScope, RetryAttempt | undefined>;
+
+export type RetryAdoption = {
+  retry: RetryScope;
+  signature: string;
+  failures: number;
+  rerunOf: RetryAttempts | undefined;
 };
 
 export type RetryTracker = {
   storage: AsyncLocalStorage<RetryScope>;
   openScopes: Set<RetryScope>;
+  pendingReruns: Map<string, RetryAttempts>;
+  onExit: () => void;
 };

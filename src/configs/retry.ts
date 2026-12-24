@@ -1,4 +1,5 @@
 import type {
+  RetryAdoption,
   RetryAttempt,
   RetryScope,
   RetryTracker,
@@ -23,23 +24,35 @@ const findScope = (
   return scope;
 };
 
-const findAttempt = (
+const findRetry = (origin: RetryScope | undefined): RetryScope | undefined =>
+  findScope(origin, ({ attempt }) => attempt !== undefined);
+
+const findAdoption = (
   origin: RetryScope | undefined
-): RetryAttempt | undefined =>
-  findScope(origin, ({ attempt }) => attempt !== undefined)?.attempt;
+): RetryAdoption | undefined =>
+  findScope(origin, ({ adoption }) => adoption !== undefined)?.adoption;
+
+export const findOpenScope = (
+  { openScopes }: RetryTracker,
+  origin: RetryScope | undefined
+): RetryScope | undefined =>
+  findScope(origin, (scope) => openScopes.has(scope));
 
 const isWithin = (
-  origin: RetryScope,
+  origin: RetryScope | undefined,
   ancestor: RetryScope | undefined
 ): boolean => findScope(origin, (scope) => scope === ancestor) === ancestor;
 
-const findLatestAttempt = (
-  { openScopes }: RetryTracker,
-  ancestor: RetryScope | undefined
-): RetryAttempt | undefined =>
-  [...openScopes]
+export const findLatestRetry = (
+  tracker: RetryTracker,
+  origin: RetryScope | undefined
+): RetryScope | undefined => {
+  const openScope = findOpenScope(tracker, origin);
+
+  return [...tracker.openScopes]
     .reverse()
-    .find((scope) => scope.attempt && isWithin(scope, ancestor))?.attempt;
+    .find((scope) => scope.attempt && isWithin(scope, openScope));
+};
 
 const failAttempt = (attempt: RetryAttempt | undefined): boolean => {
   if (!attempt) return false;
@@ -49,26 +62,79 @@ const failAttempt = (attempt: RetryAttempt | undefined): boolean => {
   return true;
 };
 
-export const peekRetryAttempt = (): RetryAttempt | undefined => {
-  const { tracker } = retries;
+const failAdoption = (
+  { openScopes, pendingReruns }: RetryTracker,
+  adoption: RetryAdoption | undefined
+): boolean => {
+  if (!adoption || !failAttempt(findRetry(adoption.retry)?.attempt))
+    return false;
 
-  if (!tracker || peekAssertionCapture()) return undefined;
+  adoption.failures++;
+  pendingReruns.set(
+    adoption.signature,
+    new Map([...openScopes].map((scope) => [scope, scope.attempt]))
+  );
 
-  return findAttempt(tracker.storage.getStore());
+  return true;
 };
 
-export const failCurrentRetry = (): boolean => failAttempt(peekRetryAttempt());
+const peekRetryScope = (): RetryScope | undefined =>
+  peekAssertionCapture() ? undefined : retries.tracker?.storage.getStore();
 
-export const failClosestRetry = (
+export const insideRetryScope = (
+  scope: RetryScope | undefined,
+  callback: () => void
+): void => {
+  if (scope && retries.tracker) retries.tracker.storage.run(scope, callback);
+  else callback();
+};
+
+export const peekRetryAttempt = (): RetryAttempt | undefined => {
+  if (!retries.tracker) return undefined;
+
+  return findRetry(peekRetryScope())?.attempt;
+};
+
+export const peekFailureCounter = ():
+  | RetryAttempt
+  | RetryAdoption
+  | undefined => {
+  const scope = peekRetryScope();
+
+  return findRetry(scope)?.attempt ?? findAdoption(scope);
+};
+
+export const failCurrentRetry = (): boolean => {
+  if (!retries.tracker) return false;
+
+  const scope = peekRetryScope();
+
+  return (
+    failAttempt(findRetry(scope)?.attempt) ||
+    failAdoption(retries.tracker, findAdoption(scope))
+  );
+};
+
+export const failLatestRetry = (
   origin = retries.tracker?.storage.getStore()
 ): boolean => {
   const { tracker } = retries;
 
   if (!tracker || peekAssertionCapture()) return false;
 
-  const openScope = findScope(origin, (scope) => tracker.openScopes.has(scope));
+  return failAttempt(findLatestRetry(tracker, origin)?.attempt);
+};
 
-  return failAttempt(
-    findLatestAttempt(tracker, openScope) ?? findAttempt(openScope)
-  );
+export const failBlockBeside = (testScope: RetryScope | undefined): boolean => {
+  const { tracker } = retries;
+
+  if (!tracker) return false;
+
+  const block = findOpenScope(tracker, tracker.storage.getStore());
+
+  if (isWithin(block, testScope) || isWithin(testScope, block)) return false;
+
+  failAttempt(block?.attempt);
+
+  return true;
 };
