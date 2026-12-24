@@ -15,13 +15,19 @@ import {
 } from '../../configs/error-hoist.js';
 import { indentation } from '../../configs/indentation.js';
 import { GLOBAL } from '../../configs/poku.js';
-import { failCurrentRetry, peekRetryContext } from '../../configs/retry.js';
+import {
+  failClosestRetry,
+  failCurrentRetry,
+  peekRetryAttempt,
+  retries,
+} from '../../configs/retry.js';
 import { uncaughtErrors } from '../../configs/uncaught-errors.js';
 import { hasOnly } from '../../parsers/get-arg.js';
 import { getCallback, getTitle } from '../../parsers/get-test-args.js';
 import { hrtimeToMs } from '../../parsers/time.js';
 import { failCurrentScope } from '../../services/failures.js';
 import { reportNativeError } from '../../services/hold-back.js';
+import { createScopedRunner } from '../../services/retry.js';
 import {
   addUncaughtErrorListener,
   removeUncaughtErrorListener,
@@ -59,7 +65,7 @@ export const itBase = async (
     const recordFailure = (error: unknown): void => {
       failCurrentScope(error);
 
-      if (peekRetryContext()) return;
+      if (peekRetryAttempt()) return;
 
       success = false;
       reportNativeError(error);
@@ -105,15 +111,20 @@ export const itBase = async (
           }
 
           const originCapture = assertionCapture.storage && peekOriginCapture();
+          const testScope = retries.tracker?.storage.getStore();
+
+          const recordUncaughtFailure = (error: unknown): void => {
+            if (!failClosestRetry(testScope)) recordFailure(error);
+          };
 
           let scopeHoist: ErrorHoist = errorHoist;
           let insideDescribe = errorHoist.depth > 0;
-          let onUncaughtError = recordFailure;
+          let onUncaughtError = recordUncaughtFailure;
 
           if (originCapture) {
             scopeHoist = peekErrorHoist();
             insideDescribe = isInsideDescribe();
-            onUncaughtError = unlessCaptureIsLost(recordFailure);
+            onUncaughtError = unlessCaptureIsLost(recordUncaughtFailure);
           }
 
           if (insideDescribe) scopeHoist.failed = false;
@@ -170,6 +181,10 @@ export const itBase = async (
   }
 };
 
+const runScopedTest = createScopedRunner(itBase);
+
+const selectTestRunner = () => (retries.tracker ? runScopedTest : itBase);
+
 const itCore: It = async (
   titleOrCallback: string | TestCb,
   callback?: TestCb
@@ -186,13 +201,15 @@ const itCore: It = async (
 
   if (hasOnly && !GLOBAL.runAsOnly) return;
 
+  const run = retries.tracker ? runScopedTest : itBase;
+
   if (typeof titleOrCallback === 'string' && callback)
-    return itBase(titleOrCallback, callback);
-  if (typeof titleOrCallback === 'function') return itBase(titleOrCallback);
+    return run(titleOrCallback, callback);
+  if (typeof titleOrCallback === 'function') return run(titleOrCallback);
 };
 
 export const it = Object.assign(itCore, {
   todo,
   skip,
-  only: createOnlyIt(itBase),
+  only: createOnlyIt(selectTestRunner),
 });
