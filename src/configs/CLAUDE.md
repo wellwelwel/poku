@@ -1,3 +1,3 @@
-# Assertion Captures
+# Opt-in Features
 
-- The checks of `assertionCapture.storage` before looking for a capture are intentional, in this directory and outside it, even where the lookup already handles a missing storage. They keep tests without captures from paying for captures, mostly on Bun.
+- The checks of `assertionCapture.storage` and `retries.tracker` are intentional, in this directory and outside it, even where another function already makes the same check. They keep tests without captures or retries from paying for these features, mostly on Bun.
