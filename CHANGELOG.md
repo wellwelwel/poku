@@ -1,5 +1,21 @@
 # Changelog
 
+## [4.6.0](https://github.com/wellwelwel/poku/compare/v4.5.0...v4.6.0) (2026-12-24)
+
+
+### Features
+
+* expose isolated assertion capture for plugins ([#1148](https://github.com/wellwelwel/poku/issues/1148)) ([d8992b5](https://github.com/wellwelwel/poku/commit/d8992b542ad83be530811baabbce195fa0ecc29b))
+* expose opt-in value serializers for plugins ([#1147](https://github.com/wellwelwel/poku/issues/1147)) ([1572aa5](https://github.com/wellwelwel/poku/commit/1572aa523800ddb637a91bd0b2e51f141a3829a2))
+
+
+### Bug Fixes
+
+* **isolation:** send assertion events to configured reporter ([#1153](https://github.com/wellwelwel/poku/issues/1153)) ([18f70b3](https://github.com/wellwelwel/poku/commit/18f70b320bcd14386c3d4d9bec5dde4c4b244360))
+* **plugins:** keep failures inside assertion captures ([#1155](https://github.com/wellwelwel/poku/issues/1155)) ([493dceb](https://github.com/wellwelwel/poku/commit/493dceb726b050b5b0ac8557d36b3d73b1bbfc86))
+* preserve scoped test lifecycles and in-process failures ([#1145](https://github.com/wellwelwel/poku/issues/1145)) ([8b129df](https://github.com/wellwelwel/poku/commit/8b129df3697045d5e49faa65507e72b9d9244d8d))
+* **retry:** keep overlapping retries from hiding failures ([#1156](https://github.com/wellwelwel/poku/issues/1156)) ([c7c4a33](https://github.com/wellwelwel/poku/commit/c7c4a337d0467d6dd772abe8b2ebb3e5b4994feb))
+
 ## [4.5.0](https://github.com/wellwelwel/poku/compare/v4.4.0...v4.5.0) (2026-06-10)
 
 
