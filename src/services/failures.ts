@@ -1,16 +1,19 @@
 import type { AssertionCaptureState } from '../@types/assertion-capture.js';
+import type { ErrorHoist } from '../@types/error-hoist.js';
 import process from 'node:process';
 import {
   assertionCapture,
+  peekAssertionCapture,
   peekOriginCapture,
 } from '../configs/assertion-capture.js';
 import { errorHoist } from '../configs/error-hoist.js';
 import { failCurrentRetry, peekRetryContext } from '../configs/retry.js';
 
 const markCaptures = (
+  origin: AssertionCaptureState | undefined,
   mark: (capture: AssertionCaptureState) => void
 ): boolean => {
-  let capture = peekOriginCapture();
+  let capture = origin;
 
   while (capture) {
     mark(capture);
@@ -23,17 +26,47 @@ const markCaptures = (
   return false;
 };
 
+const failCaptures = (
+  origin: AssertionCaptureState | undefined,
+  error: unknown
+): boolean =>
+  markCaptures(origin, (capture) => {
+    capture.failures++;
+    capture.error = error;
+  });
+
+const hoistTo = (hoist: ErrorHoist): void => {
+  hoist.failed = true;
+};
+
+export const hoistError = (): void => {
+  if (!markCaptures(peekOriginCapture(), hoistTo)) hoistTo(errorHoist);
+};
+
 export const failCurrentScope = (error: unknown): void => {
   if (failCurrentRetry()) return;
 
   const isCaptured =
-    assertionCapture.storage &&
-    markCaptures((capture) => {
-      capture.errorHoist.failures++;
-      capture.error = error;
-    });
+    assertionCapture.storage && failCaptures(peekOriginCapture(), error);
 
   if (!isCaptured) process.exitCode = 1;
+};
+
+export const failSuiteFromUncaughtError = (
+  suiteHoist: ErrorHoist | AssertionCaptureState,
+  error: unknown
+): void => {
+  hoistTo(suiteHoist);
+  process.exitCode = 1;
+
+  if ('parent' in suiteHoist) failCaptures(suiteHoist, error);
+};
+
+export const failSuite = (error: unknown): void => {
+  hoistError();
+
+  if (peekAssertionCapture()) failCurrentScope(error);
+  else process.exitCode = 1;
 };
 
 export const failReportingScope = (error: unknown): void => {
@@ -44,23 +77,9 @@ export const failReportingScope = (error: unknown): void => {
   failCurrentScope(error);
 };
 
-export const hoistError = (): void => {
-  const isCaptured = markCaptures((capture) => {
-    capture.errorHoist.failed = true;
-  });
-
-  if (!isCaptured) errorHoist.failed = true;
-};
-
 export const hoistToReportingScope = (): void => {
   const retryContext = peekRetryContext();
 
-  if (!retryContext) {
-    hoistError();
-
-    return;
-  }
-
-  if (!errorHoist.failed) retryContext.hoisted = true;
-  errorHoist.failed = true;
+  if (retryContext) retryContext.hoisted = true;
+  else hoistError();
 };

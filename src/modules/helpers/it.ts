@@ -1,7 +1,12 @@
+import type { ErrorHoist } from '../../@types/error-hoist.js';
 import type { It } from '../../@types/it.js';
 import type { ScopeHook } from '../../@types/plugin.js';
 import type { TestCb } from '../../@types/poku.js';
 import process from 'node:process';
+import {
+  assertionCapture,
+  peekOriginCapture,
+} from '../../configs/assertion-capture.js';
 import { each } from '../../configs/each.js';
 import {
   errorHoist,
@@ -11,6 +16,7 @@ import {
 import { indentation } from '../../configs/indentation.js';
 import { GLOBAL } from '../../configs/poku.js';
 import { failCurrentRetry, peekRetryContext } from '../../configs/retry.js';
+import { uncaughtErrors } from '../../configs/uncaught-errors.js';
 import { hasOnly } from '../../parsers/get-arg.js';
 import { getCallback, getTitle } from '../../parsers/get-test-args.js';
 import { hrtimeToMs } from '../../parsers/time.js';
@@ -19,6 +25,7 @@ import { reportNativeError } from '../../services/hold-back.js';
 import {
   addUncaughtErrorListener,
   removeUncaughtErrorListener,
+  unlessCaptureIsLost,
 } from '../../services/uncaught-errors.js';
 import { createOnlyIt, skip, todo } from './modifiers.js';
 
@@ -97,13 +104,22 @@ export const itBase = async (
             if (beforeResult instanceof Promise) await beforeResult;
           }
 
-          const scopeHoist = peekErrorHoist();
-          const insideDescribe = isInsideDescribe();
+          const originCapture = assertionCapture.storage && peekOriginCapture();
+
+          let scopeHoist: ErrorHoist = errorHoist;
+          let insideDescribe = errorHoist.depth > 0;
+          let onUncaughtError = recordFailure;
+
+          if (originCapture) {
+            scopeHoist = peekErrorHoist();
+            insideDescribe = isInsideDescribe();
+            onUncaughtError = unlessCaptureIsLost(recordFailure);
+          }
 
           if (insideDescribe) scopeHoist.failed = false;
-          else addUncaughtErrorListener(recordFailure);
+          else addUncaughtErrorListener(onUncaughtError);
 
-          const initiallyHoisted = errorHoist.failed;
+          const initialUncaughtErrors = uncaughtErrors.count;
           const start = process.hrtime();
 
           try {
@@ -115,11 +131,16 @@ export const itBase = async (
           } finally {
             duration = hrtimeToMs(process.hrtime(start));
 
-            if (!insideDescribe) removeUncaughtErrorListener(recordFailure);
-            else if (
-              scopeHoist.failed ||
-              (errorHoist.failed && !initiallyHoisted)
+            if (
+              originCapture &&
+              uncaughtErrors.count !== initialUncaughtErrors
             ) {
+              failCurrentScope(uncaughtErrors.latest);
+              success = false;
+            }
+
+            if (!insideDescribe) removeUncaughtErrorListener(onUncaughtError);
+            else if (scopeHoist.failed) {
               if (!failCurrentRetry()) success = false;
 
               scopeHoist.failed = false;

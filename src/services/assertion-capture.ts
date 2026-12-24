@@ -23,10 +23,11 @@ export const captureAssertions = async <Value>(
 
   const { storage } = assertionCapture;
   const capture: AssertionCaptureState = {
+    ...createErrorHoist(),
     parent: peekOriginCapture(),
     closed: false,
+    failures: 0,
     error: undefined,
-    errorHoist: createErrorHoist(),
     reports: [],
   };
 
@@ -50,8 +51,7 @@ export const captureAssertions = async <Value>(
 
   capture.closed = true;
 
-  const { reports } = capture;
-  const { failures, failed: hoisted } = capture.errorHoist;
+  const { failures, failed: hoisted, reports } = capture;
   let reported = false;
 
   if (failures > 0 && outcome.status === 'passed')

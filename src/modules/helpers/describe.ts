@@ -1,7 +1,6 @@
 import type { Describe, DescribeOptions } from '../../@types/describe.js';
 import type { TestCb } from '../../@types/poku.js';
 import process from 'node:process';
-import { peekAssertionCapture } from '../../configs/assertion-capture.js';
 import { peekErrorHoist } from '../../configs/error-hoist.js';
 import { indentation } from '../../configs/indentation.js';
 import { GLOBAL } from '../../configs/poku.js';
@@ -10,7 +9,10 @@ import { checkNoOnly } from '../../parsers/callback.js';
 import { hasOnly } from '../../parsers/get-arg.js';
 import { getCallback, getTitle } from '../../parsers/get-test-args.js';
 import { hrtimeToMs } from '../../parsers/time.js';
-import { failCurrentScope, hoistError } from '../../services/failures.js';
+import {
+  failSuite,
+  failSuiteFromUncaughtError,
+} from '../../services/failures.js';
 import { reportNativeError } from '../../services/hold-back.js';
 import {
   addUncaughtErrorListener,
@@ -50,19 +52,14 @@ export const describeBase = async (
   let success = true;
   let end: [number, number];
 
-  const onError = (error: unknown): void => {
+  const onUncaughtError = (error: unknown): void => {
     success = false;
-    scopeHoist.failed = true;
-    hoistError();
-
-    if (peekAssertionCapture()) failCurrentScope(error);
-    else process.exitCode = 1;
-
+    failSuiteFromUncaughtError(scopeHoist, error);
     reportNativeError(error);
   };
 
   scopeHoist.depth++;
-  addUncaughtErrorListener(onError);
+  addUncaughtErrorListener(onUncaughtError);
 
   const start = process.hrtime();
 
@@ -71,11 +68,13 @@ export const describeBase = async (
 
     if (result instanceof Promise) await result;
   } catch (error) {
-    onError(error);
+    success = false;
+    failSuite(error);
+    reportNativeError(error);
   } finally {
     end = process.hrtime(start);
 
-    removeUncaughtErrorListener(onError);
+    removeUncaughtErrorListener(onUncaughtError);
     scopeHoist.depth--;
 
     if (process.exitCode !== initialExitCode) success = false;

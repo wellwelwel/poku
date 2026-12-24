@@ -34,6 +34,22 @@ await describe('Code around an assertion capture', async () => {
         events: insideTest(failedSuite, 'fail'),
       },
       {
+        scenario: 'beside-test-report',
+        description:
+          'does not blame a captured test for a suite that fails beside it',
+        exitCode: 1,
+        events: insideTest(
+          [...failedSuite, '◌ captured test', '● captured test [success]'],
+          'fail'
+        ),
+      },
+      {
+        scenario: 'exit-report',
+        description: 'fails a captured suite that exits with a failure',
+        exitCode: 1,
+        events: ['◌ captured suite', '● captured suite [fail]'],
+      },
+      {
         scenario: 'uncaught-after-suite',
         description:
           'keeps an uncaught error of a test that outlives a captured suite',
@@ -52,6 +68,59 @@ await describe('Code around an assertion capture', async () => {
         exitCode: 1,
         events: insideTest(
           ['◌ captured test', '● captured test [fail]'],
+          'fail'
+        ),
+      },
+      {
+        scenario: 'rejection-discard',
+        description:
+          'fails with an unhandled rejection even when it is discarded',
+        exitCode: 1,
+        events: insideTest([], 'fail'),
+      },
+      {
+        scenario: 'rejection-report',
+        description: 'fails with an unhandled rejection that is reported',
+        exitCode: 1,
+        events: insideTest(
+          ['◌ captured test', '● captured test [fail]'],
+          'fail'
+        ),
+      },
+      {
+        scenario: 'uncaught-nested',
+        description:
+          'fails a captured test with the uncaught error of a capture discarded in it',
+        exitCode: 1,
+        events: insideTest(
+          ['◌ captured test', '● captured test [fail]'],
+          'fail'
+        ),
+      },
+      {
+        scenario: 'uncaught-retry',
+        description:
+          'does not repeat an attempt that discards an uncaught error',
+        exitCode: 1,
+        events: ['↻ Retry 1/2'],
+      },
+      {
+        scenario: 'rejection-retry',
+        description:
+          'does not repeat an attempt that discards an unhandled rejection',
+        exitCode: 1,
+        events: ['↻ Retry 1/2'],
+      },
+      {
+        scenario: 'uncaught-status',
+        description:
+          'fails the captures of a test and a suite with an uncaught error',
+        exitCode: 1,
+        events: insideTest(
+          [
+            '✔ capture of the test fails [success]',
+            '✔ capture of the suite fails [success]',
+          ],
           'fail'
         ),
       },
@@ -99,6 +168,22 @@ await describe('Code around an assertion capture', async () => {
         events: insideTest(['↻ Retry 1/1', ...failedSuite], 'fail'),
       },
       {
+        scenario: 'retry-direct-suite',
+        description:
+          'keeps the failure of a direct suite when a retry recovers a reported one',
+        exitCode: 1,
+        events: insideTest(
+          [
+            '↻ Retry 1/2',
+            ...failedSuite,
+            ...failedSuite,
+            '↻ Retry 2/2',
+            '✔ Retry succeeded [success]',
+          ],
+          'fail'
+        ),
+      },
+      {
         scenario: 'retry-suite',
         description:
           'fails the suite of an attempt that reports a failure and passes the next one',
@@ -135,6 +220,26 @@ await describe('Code around an assertion capture', async () => {
         exitCode: 1,
         events: insideTest(
           [...failedSuite, '◌ captured test', '● captured test [success]'],
+          'fail'
+        ),
+      },
+      {
+        scenario: 'after-failure-uncaught',
+        description:
+          'fails a captured test with an uncaught error after an earlier failure',
+        exitCode: 1,
+        events: insideTest(
+          [...failedSuite, '◌ captured test', '● captured test [fail]'],
+          'fail'
+        ),
+      },
+      {
+        scenario: 'after-failure-rejection',
+        description:
+          'fails a captured test with an unhandled rejection after an earlier failure',
+        exitCode: 1,
+        events: insideTest(
+          [...failedSuite, '◌ captured test', '● captured test [fail]'],
           'fail'
         ),
       },
@@ -180,6 +285,20 @@ await describe('Code around an assertion capture', async () => {
         ],
       },
       {
+        scenario: 'outliving-suite-retry-exhaust',
+        description:
+          'fails when no retry recovers in a suite that outlives its capture',
+        exitCode: 1,
+        events: [
+          '◌ suite',
+          '◌ late test',
+          '↻ Retry 1/1',
+          ...failedSuite,
+          '● late test [fail]',
+          '● suite [fail]',
+        ],
+      },
+      {
         scenario: 'outliving-test',
         description:
           'fails a test that outlives its capture with an uncaught error',
@@ -189,6 +308,19 @@ await describe('Code around an assertion capture', async () => {
           '◌ late test',
           '● late test [fail]',
           '● suite [fail]',
+        ],
+      },
+      {
+        scenario: 'outliving-test-suite',
+        description:
+          'fails a test that outlives its capture with a failed suite',
+        exitCode: 1,
+        events: [
+          '◌ enclosing suite',
+          '◌ late test',
+          ...failedSuite,
+          '● late test [fail]',
+          '● enclosing suite [fail]',
         ],
       },
       {

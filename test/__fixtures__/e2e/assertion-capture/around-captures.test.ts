@@ -1,13 +1,21 @@
 import { env } from 'node:process';
-import { describe, it, retry } from '../../../../src/modules/index.js';
+import {
+  assert,
+  describe,
+  exit,
+  it,
+  retry,
+} from '../../../../src/modules/index.js';
 import { captureAssertions } from '../../../../src/modules/plugins.js';
-import { failAssertion, failSuite, leaveUncaughtError } from './failures.js';
+import {
+  failAssertion,
+  failSuite,
+  leaveUncaughtError,
+  leaveUnhandledRejection,
+} from './failures.js';
 import { insideTest } from './inside-test.js';
 
 const { CAPTURE_SCENARIO: scenario = '' } = env;
-
-const captureUncaughtError = () =>
-  captureAssertions(() => it('captured test', leaveUncaughtError));
 
 const reportCapture = async (run: () => unknown) => {
   (await captureAssertions(run)).report();
@@ -43,7 +51,8 @@ const besideOpenCapture = async (
 
   await callback();
   close();
-  await capture;
+
+  return capture;
 };
 
 const captureLateWork = async (
@@ -96,6 +105,21 @@ const scenarios: Record<string, () => unknown> = {
     insideTest(() =>
       besideOpenCapture((open) => it('captured test', () => open), failSuite)
     ),
+  'beside-test-report': () =>
+    insideTest(async () => {
+      const { report } = await besideOpenCapture(
+        (open) => it('captured test', () => open),
+        failSuite
+      );
+
+      report();
+    }),
+  'exit-report': () =>
+    reportCapture(() =>
+      describe('captured suite', () => {
+        exit(1, true);
+      })
+    ),
   'uncaught-after-suite': async () => {
     const { open, close } = keepOpen();
     const capture = captureAssertions(() =>
@@ -108,10 +132,48 @@ const scenarios: Record<string, () => unknown> = {
       await leaveUncaughtError();
     });
   },
-  'uncaught-discard': () => insideTest(captureUncaughtError),
+  'uncaught-discard': () =>
+    insideTest(() =>
+      captureAssertions(() => it('captured test', leaveUncaughtError))
+    ),
   'uncaught-report': () =>
+    insideTest(() =>
+      reportCapture(() => it('captured test', leaveUncaughtError))
+    ),
+  'rejection-discard': () =>
+    insideTest(() =>
+      captureAssertions(() => it('captured test', leaveUnhandledRejection))
+    ),
+  'rejection-report': () =>
+    insideTest(() =>
+      reportCapture(() => it('captured test', leaveUnhandledRejection))
+    ),
+  'uncaught-nested': () =>
+    insideTest(() =>
+      reportCapture(() =>
+        it('captured test', () =>
+          captureAssertions(() => it('nested test', leaveUncaughtError)))
+      )
+    ),
+  'uncaught-retry': () =>
+    retry(2, () =>
+      captureAssertions(() => it('captured test', leaveUncaughtError))
+    ),
+  'rejection-retry': () =>
+    retry(2, () =>
+      captureAssertions(() => it('captured test', leaveUnhandledRejection))
+    ),
+  'uncaught-status': () =>
     insideTest(async () => {
-      (await captureUncaughtError()).report();
+      const test = await captureAssertions(() =>
+        it('captured test', leaveUncaughtError)
+      );
+      const suite = await captureAssertions(() =>
+        describe('captured suite', leaveUncaughtError)
+      );
+
+      assert.strictEqual(test.status, 'failed', 'capture of the test fails');
+      assert.strictEqual(suite.status, 'failed', 'capture of the suite fails');
     }),
   'suite-ends-first': async () => {
     const { open, close } = keepOpen();
@@ -132,7 +194,7 @@ const scenarios: Record<string, () => unknown> = {
     const { open, close } = keepOpen();
     const capture = captureAssertions(async () => {
       await open;
-      await it('captured test', failSuite);
+      it('captured test', failSuite);
     });
 
     await describe('enclosing suite', async () => {
@@ -144,6 +206,20 @@ const scenarios: Record<string, () => unknown> = {
     insideTest(() => retry(2, () => captureAssertions(failSuite))),
   'retry-recover': () => insideTest(recoverReportedSuite),
   'retry-exhaust': () => insideTest(() => retry(1, reportFailedSuite)),
+  'retry-direct-suite': () => {
+    let attempts = 0;
+
+    return insideTest(() =>
+      retry(2, async () => {
+        attempts++;
+
+        if (attempts > 1) return;
+
+        await reportFailedSuite();
+        failSuite();
+      })
+    );
+  },
   'retry-suite': () => {
     let attempts = 0;
 
@@ -170,7 +246,17 @@ const scenarios: Record<string, () => unknown> = {
   'after-failure-report': () =>
     insideTest(async () => {
       failSuite();
-      (await captureAssertions(() => it('captured test', () => {}))).report();
+      await reportCapture(() => it('captured test', () => {}));
+    }),
+  'after-failure-uncaught': () =>
+    insideTest(async () => {
+      failSuite();
+      await reportCapture(() => it('captured test', leaveUncaughtError));
+    }),
+  'after-failure-rejection': () =>
+    insideTest(async () => {
+      failSuite();
+      await reportCapture(() => it('captured test', leaveUnhandledRejection));
     }),
   'outliving-suite': () =>
     insideTest(() => outliveCapture(lateSuite(failAssertion))),
@@ -182,7 +268,7 @@ const scenarios: Record<string, () => unknown> = {
     reportCapture(() =>
       outliveCapture(
         lateSuite(async () => {
-          await it('late test', failSuite);
+          it('late test', failSuite);
           await reportCapture(() => it('late captured test', failSuite));
         })
       )
@@ -191,9 +277,17 @@ const scenarios: Record<string, () => unknown> = {
     outliveCapture((open) =>
       describe('suite', () => lateTest(recoverReportedSuite)(open))
     ),
+  'outliving-suite-retry-exhaust': () =>
+    outliveCapture((open) =>
+      describe('suite', () => lateTest(() => retry(1, reportFailedSuite))(open))
+    ),
   'outliving-test': () =>
     reportCapture(() =>
       describe('suite', () => outliveCapture(lateTest(leaveUncaughtError)))
+    ),
+  'outliving-test-suite': () =>
+    reportCapture(() =>
+      describe('enclosing suite', () => outliveCapture(lateTest(failSuite)))
     ),
   'outliving-suite-report': () =>
     describe('enclosing suite', async () => {
@@ -202,7 +296,7 @@ const scenarios: Record<string, () => unknown> = {
       );
 
       await it('enclosing test', finish);
-      await it('reporting test', report);
+      it('reporting test', report);
     }),
 };
 

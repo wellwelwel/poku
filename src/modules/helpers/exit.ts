@@ -3,6 +3,7 @@ import { AssertionError } from 'node:assert';
 import process from 'node:process';
 import { GLOBAL } from '../../configs/poku.js';
 import { results } from '../../configs/results.js';
+import { recordUncaughtError } from '../../configs/uncaught-errors.js';
 import { runTotals } from '../../services/run-totals.js';
 
 export const exit = (code: Code, quiet?: boolean) => {
@@ -14,6 +15,8 @@ export const exit = (code: Code, quiet?: boolean) => {
 };
 
 process.on('unhandledRejection', (err) => {
+  recordUncaughtError(err);
+
   if (!(err instanceof AssertionError))
     console.error('unhandledRejection', err);
 
@@ -21,6 +24,8 @@ process.on('unhandledRejection', (err) => {
 });
 
 process.on('uncaughtException', (err) => {
+  recordUncaughtError(err);
+
   if (!(err instanceof AssertionError)) console.error('uncaughtException', err);
 
   process.exitCode = 1;
