@@ -160,12 +160,12 @@ await describe('Test file that times out during a nested run', async () => {
   for (const { scenario, expected, description } of [
     {
       scenario: 'clean-up',
-      expected: /^ {2}nested hook\n {2}nested teardown$/m,
+      expected: /^ {2}nested hook\n {2}nested teardown\n(?! *nested)/m,
       description: 'a nested run inside its own result',
     },
     {
       scenario: 'clean-up-process',
-      expected: /^ *nested hook\n *nested teardown$/m,
+      expected: /^ *nested hook\n *nested teardown\n(?! *nested)/m,
       description: 'an isolated nested run',
     },
   ]) {
@@ -175,9 +175,24 @@ await describe('Test file that times out during a nested run', async () => {
       assert.match(
         output,
         expected,
-        'The hook and the plugin need to run in order'
+        'The hook and the plugin need to run once, in order'
       );
       assert.doesNotMatch(output, /◯/, 'The hook needs to run in silence');
+    });
+  }
+
+  for (const { scenario, description } of [
+    { scenario: 'slow-first-setup', description: 'ends' },
+    { scenario: 'slow-failing-setup', description: 'fails' },
+  ]) {
+    await it(`cleans up only the plugins that had started when the setup in progress ${description}`, async () => {
+      const output = await runScript('starts', scenario);
+
+      assert.deepStrictEqual(
+        output.match(/^(?:first|second) \w+$/gm),
+        ['first teardown'],
+        'Nothing else needs to run after the setup'
+      );
     });
   }
 
@@ -186,6 +201,11 @@ await describe('Test file that times out during a nested run', async () => {
       scenario: 'slow-setup',
       expected: 'run,caller',
       description: 'a nested run after its setup',
+    },
+    {
+      scenario: 'slow-discovery',
+      expected: 'run,caller',
+      description: 'a nested run after its discovery',
     },
     {
       scenario: 'slow-hook',
@@ -211,6 +231,10 @@ await describe('Test file that times out during a nested run', async () => {
 
   for (const { scenario, description } of [
     { scenario: 'failing-hook', description: 'in a hook that fails' },
+    {
+      scenario: 'slow-setup-missing',
+      description: 'before looking for a path that does not exist',
+    },
     { scenario: 'leaving', description: 'along with a run of its own' },
     { scenario: 'endless', description: 'and its file never gives up' },
   ]) {

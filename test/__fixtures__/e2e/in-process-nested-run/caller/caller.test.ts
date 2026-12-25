@@ -21,15 +21,21 @@ const fixtures = 'test/__fixtures__/e2e/in-process-nested-run';
 const nested = `${fixtures}/nested`;
 
 const cleaningPlugin = {
-  teardown: () => {
-    process.stdout.write('nested teardown\n');
-  },
+  teardown: () => announce('nested teardown'),
+};
+
+const failHook = (hook: string) => () => {
+  throw new Error(`${hook} failure`);
 };
 
 let hookCalls = 0;
 
 const delay = async () => {
   await sleep(600);
+};
+
+const announce = (event: string) => {
+  process.stdout.write(`${event}\n`);
 };
 
 const countHooks = () => {
@@ -110,9 +116,7 @@ const cleanUp = (configs: Configs) =>
   poku(`${nested}/slow`, {
     ...configs,
     timeout: 0,
-    afterEach: () => {
-      process.stdout.write('nested hook\n');
-    },
+    afterEach: () => announce('nested hook'),
     plugins: [cleaningPlugin],
   });
 
@@ -179,6 +183,40 @@ const scenarios: Record<string, () => unknown> = {
       assert.strictEqual(code, 1, 'nested code');
     }),
   missing: () => poku(`${nested}/missing`, { plugins: [cleaningPlugin] }),
+  'counting-clean-ups': async () => {
+    let cleanUps = 0;
+
+    const plugin = {
+      teardown: () => {
+        cleanUps++;
+      },
+    };
+
+    await poku(`${nested}/passing`, { plugins: [plugin] });
+
+    assert.strictEqual(cleanUps, 1, 'clean-ups');
+  },
+  'failing-setup': () =>
+    poku(`${nested}/passing`, {
+      plugins: [cleaningPlugin, { setup: failHook('setup') }],
+    }),
+  'failing-discovery': () =>
+    poku(`${nested}/passing`, {
+      plugins: [cleaningPlugin, { discoverFiles: failHook('discovery') }],
+    }),
+  'failing-teardown': () =>
+    poku(`${nested}/passing`, {
+      quiet: true,
+      plugins: [{ teardown: failHook('teardown') }, cleaningPlugin],
+    }),
+  'failing-setup-and-teardown': () =>
+    poku(`${nested}/passing`, {
+      plugins: [
+        { teardown: failHook('teardown') },
+        cleaningPlugin,
+        { setup: failHook('setup') },
+      ],
+    }),
   repeated: async () => {
     const codes = new Set<unknown>();
 
@@ -336,6 +374,49 @@ const scenarios: Record<string, () => unknown> = {
   },
   'slow-setup': () =>
     poku(`${nested}/passing`, { timeout: 0, plugins: [{ setup: delay }] }),
+  'slow-setup-missing': () =>
+    poku(`${nested}/missing`, { timeout: 0, plugins: [{ setup: delay }] }),
+  'slow-first-setup': () =>
+    poku(`${nested}/passing`, {
+      timeout: 0,
+      plugins: [
+        {
+          setup: delay,
+          discoverFiles: () => {
+            announce('first discovery');
+            return [];
+          },
+          teardown: () => announce('first teardown'),
+        },
+        {
+          setup: () => announce('second setup'),
+          teardown: () => announce('second teardown'),
+        },
+      ],
+    }),
+  'slow-failing-setup': () =>
+    poku(`${nested}/passing`, {
+      timeout: 0,
+      plugins: [
+        { teardown: () => announce('first teardown') },
+        {
+          setup: () => delay().then(failHook('setup')),
+          teardown: () => announce('second teardown'),
+        },
+      ],
+    }),
+  'slow-discovery': () =>
+    poku(`${nested}/passing`, {
+      timeout: 0,
+      plugins: [
+        {
+          discoverFiles: async () => {
+            await delay();
+            return [];
+          },
+        },
+      ],
+    }),
   'slow-hook': () =>
     poku(`${nested}/passing`, { timeout: 0, beforeEach: delay }),
   'slow-hook-process': () =>
@@ -362,7 +443,7 @@ const scenarios: Record<string, () => unknown> = {
         {
           onTestProcess: (child) => {
             child.once('close', (_, signal) => {
-              process.stdout.write(`nested process ended by ${signal}\n`);
+              announce(`nested process ended by ${signal}`);
             });
           },
         },
@@ -376,13 +457,7 @@ const scenarios: Record<string, () => unknown> = {
   consecutive: async () => {
     await poku(`${nested}/slow`, { timeout: 0 });
     await poku(`${nested}/passing`, {
-      plugins: [
-        {
-          setup: () => {
-            process.stdout.write('nested test setup\n');
-          },
-        },
-      ],
+      plugins: [{ setup: () => announce('nested test setup') }],
     });
   },
   'pausing-suite': () => {

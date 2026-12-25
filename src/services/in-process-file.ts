@@ -1,4 +1,3 @@
-import type { ChildProcess } from 'node:child_process';
 import type { Code } from '../@types/code.js';
 import type {
   InProcessFile,
@@ -8,7 +7,6 @@ import type {
 import type { ReporterPlugin } from '../@types/poku.js';
 import type { UncaughtErrorListener } from '../@types/uncaught-errors.js';
 import process from 'node:process';
-import { setTimeout } from 'node:timers';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { errorHoist } from '../configs/error-hoist.js';
 import {
@@ -18,13 +16,12 @@ import {
 import { format } from './format.js';
 import { confirmIdleProcess } from './idle-process.js';
 import { isolateFileState, isolateRunState } from './in-process-state.js';
+import { stopProcess } from './stop-process.js';
 import { removeUncaughtErrorListener } from './uncaught-errors.js';
 
 const pendingMessage = `${format('● Pending: test file never ended').fail().bold()}`;
 const callingFileReactionTime = 10;
-const nestedProcessReactionTime = 1000;
 const refusedRunsLimit = 1000;
-const stoppedProcesses = new Set<ChildProcess>();
 
 const refuseNestedRun = (file: InProcessFile): Promise<Code> => {
   file.refusedRuns++;
@@ -101,22 +98,6 @@ export const openInProcessFile = (
   return file;
 };
 
-const endProcess = (nestedProcess: ChildProcess): void => {
-  nestedProcess.kill('SIGKILL');
-  nestedProcess.stdout?.destroy();
-  nestedProcess.stderr?.destroy();
-};
-
-const stopProcess = (nestedProcess: ChildProcess): void => {
-  stoppedProcesses.add(nestedProcess);
-  nestedProcess.once('close', () => stoppedProcesses.delete(nestedProcess));
-  nestedProcess.kill();
-
-  setTimeout(() => {
-    endProcess(nestedProcess);
-  }, nestedProcessReactionTime).unref();
-};
-
 const stopNestedRuns = (file: InProcessFile): void => {
   file.nestedRunsStopped = true;
 
@@ -183,6 +164,3 @@ const stopIdleFile = (): void => {
 };
 
 process.on('beforeExit', stopIdleFile);
-process.on('exit', () => {
-  stoppedProcesses.forEach(endProcess);
-});

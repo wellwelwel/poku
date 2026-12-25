@@ -33,6 +33,8 @@ export type PokuPlugin = {
   ) => string[] | Promise<string[]>;
 };
 
+export type Teardown = () => void | Promise<void>;
+
 export type Results = {
   code: number;
   timespan: Timespan;

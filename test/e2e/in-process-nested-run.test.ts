@@ -12,6 +12,13 @@ import { it } from '../../src/modules/helpers/it.js';
 import { getRuntime } from '../../src/parsers/get-runtime.js';
 import { isWindows } from '../../src/parsers/os.js';
 
+const runCaller = (scenario: string, isolation: string) =>
+  runFixture(
+    'in-process-nested-run/caller/caller',
+    `--isolation=${isolation}`,
+    { SCENARIO: scenario }
+  );
+
 await describe('Run without isolation whose test file starts a nested run', async () => {
   for (const { scenario, description } of [
     { scenario: 'no-exit', description: 'runs that do not exit' },
@@ -119,11 +126,7 @@ await describe('Run without isolation whose test file starts a nested run', asyn
 await describe('Test file that starts a nested run', async () => {
   for (const isolation of ['process', 'none']) {
     await it(`keeps its hooks and its output with ${isolation} isolation`, async () => {
-      const { exitCode, events } = await runFixture(
-        'in-process-nested-run/caller/caller',
-        `--isolation=${isolation}`,
-        { SCENARIO: 'suite' }
-      );
+      const { exitCode, events } = await runCaller('suite', isolation);
 
       assert.strictEqual(exitCode, 0, 'The file needs to pass');
       assert.deepStrictEqual(
@@ -143,11 +146,7 @@ await describe('Test file that starts a nested run', async () => {
     });
 
     await it(`passes when it expects the uncaught errors of a nested run with ${isolation} isolation`, async () => {
-      const { exitCode, events } = await runFixture(
-        'in-process-nested-run/caller/caller',
-        `--isolation=${isolation}`,
-        { SCENARIO: 'uncaught' }
-      );
+      const { exitCode, events } = await runCaller('uncaught', isolation);
       const passingTest = [
         '◌ expects uncaught errors',
         '✔ nested code [success]',
@@ -170,11 +169,7 @@ await describe('Test file that starts a nested run', async () => {
     });
 
     await it(`shows which nested test fails inside its suite with ${isolation} isolation`, async () => {
-      const { events } = await runFixture(
-        'in-process-nested-run/caller/caller',
-        `--isolation=${isolation}`,
-        { SCENARIO: 'uncaught-in-suite' }
-      );
+      const { events } = await runCaller('uncaught-in-suite', isolation);
 
       assert.deepStrictEqual(
         events.map((event) => event.trim()),
@@ -204,11 +199,7 @@ await describe('Test file that starts a nested run', async () => {
     },
   ]) {
     await it(`fails with an uncaught error of its own ${description}`, async () => {
-      const { exitCode, events } = await runFixture(
-        'in-process-nested-run/caller/caller',
-        '--isolation=none',
-        { SCENARIO: scenario }
-      );
+      const { exitCode, events } = await runCaller(scenario, 'none');
 
       assert.strictEqual(exitCode, 1, 'The file needs to fail');
       assert.strictEqual(
@@ -236,11 +227,7 @@ await describe('Test file that starts a nested run', async () => {
     await it(`receives the same errors of its own when a nested run comes ${description}`, async () => {
       const [alone, besideRun] = await Promise.all(
         [scenario, `${scenario}-beside-run`].map((name) =>
-          runFixture(
-            'in-process-nested-run/caller/caller',
-            '--isolation=none',
-            { SCENARIO: name }
-          )
+          runCaller(name, 'none')
         )
       );
 
@@ -258,11 +245,7 @@ await describe('Test file that starts a nested run', async () => {
   }
 
   await it('keeps its hooks and its result when only the nested run has no isolation', async () => {
-    const { exitCode } = await runFixture(
-      'in-process-nested-run/caller/caller',
-      '--isolation=process',
-      { SCENARIO: 'nested-in-process' }
-    );
+    const { exitCode } = await runCaller('nested-in-process', 'process');
 
     assert.strictEqual(exitCode, 0, 'The file needs to pass');
   });
@@ -298,6 +281,11 @@ await describe('Test file that starts a nested run', async () => {
       options: '',
       description: 'the code of a nested run inside a retry',
     },
+    {
+      scenario: 'counting-clean-ups',
+      options: '',
+      description: 'a single clean-up for each plugin of a nested run',
+    },
   ]) {
     await it(`keeps ${description}`, async () => {
       const { exitCode, output } = await runInProcess(
@@ -314,20 +302,44 @@ await describe('Test file that starts a nested run', async () => {
     });
   }
 
-  await it('shows the reason when the nested run has a missing path', async () => {
-    const { output } = await runInProcess(
-      'missing',
-      `${fixtures}/caller ${fixtures}/other/passing`
-    );
+  for (const { scenario, reason, description } of [
+    { scenario: 'missing', reason: /ENOENT/, description: 'a missing path' },
+    {
+      scenario: 'failing-setup',
+      reason: /setup failure/,
+      description: 'a plugin whose setup fails',
+    },
+    {
+      scenario: 'failing-discovery',
+      reason: /discovery failure/,
+      description: 'a plugin whose discovery fails',
+    },
+    {
+      scenario: 'failing-teardown',
+      reason: /teardown failure/,
+      description: 'a plugin whose teardown fails',
+    },
+    {
+      scenario: 'failing-setup-and-teardown',
+      reason: /setup failure/,
+      description: 'a plugin whose setup fails before the teardown of another',
+    },
+  ]) {
+    await it(`shows the reason when the nested run has ${description}`, async () => {
+      const { output } = await runInProcess(
+        scenario,
+        `${fixtures}/caller ${fixtures}/other/passing`
+      );
 
-    assert.deepStrictEqual(
-      readSummaries(output),
-      ['PASS › 1   FAIL › 1'],
-      'The next file needs to run'
-    );
-    assert.match(output, /ENOENT/, 'The reason needs to be reported');
-    assert.match(output, /nested teardown/, 'The plugin needs to clean up');
-  });
+      assert.deepStrictEqual(
+        readSummaries(output),
+        ['PASS › 1   FAIL › 1'],
+        'The next file needs to run'
+      );
+      assert.match(output, reason, 'The reason needs to be reported');
+      assert.match(output, /nested teardown/, 'The plugin needs to clean up');
+    });
+  }
 
   await it('keeps what it prints to stderr in its result', async () => {
     const { output } = await runInProcess(

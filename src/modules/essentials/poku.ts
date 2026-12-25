@@ -1,6 +1,6 @@
 import type { Code } from '../../@types/code.js';
 import type { InProcessFile } from '../../@types/in-process-file.js';
-import type { PokuPlugin } from '../../@types/plugin.js';
+import type { PokuPlugin, Teardown } from '../../@types/plugin.js';
 import type { Configs, PluginContext, Poku } from '../../@types/poku.js';
 import { join } from 'node:path';
 import { env, hrtime, stdout } from 'node:process';
@@ -32,10 +32,15 @@ process.once('SIGINT', onSigint);
 const keepsNoExit = (initialNoExit: boolean | undefined) =>
   GLOBAL.configs.noExit || (inProcessFiles.length > 0 && initialNoExit);
 
+const cleanUp = async (teardowns: Teardown[]): Promise<void> => {
+  while (teardowns.length > 0) await teardowns.shift()?.();
+};
+
 const run = async (
   targetPaths: string | string[],
   configs?: Configs,
-  callingFile?: InProcessFile
+  callingFile?: InProcessFile,
+  nestedTeardowns?: Teardown[]
 ): Promise<Code | undefined> => {
   if (configs) GLOBAL.configs = { ...GLOBAL.configs, ...configs };
 
@@ -66,9 +71,10 @@ const run = async (
   let runReporter = outsideCaptures(() => GLOBAL.reporter);
   let pluginContext: PluginContext | undefined;
   let fileDiscoverer: PokuPlugin['discoverFiles'];
+  let teardowns = nestedTeardowns;
 
   if (plugins?.length) {
-    pluginContext = {
+    const context: PluginContext = {
       configs: GLOBAL.configs,
       runtime: GLOBAL.runtime,
       cwd: GLOBAL.cwd,
@@ -79,11 +85,18 @@ const run = async (
       reporter: runReporter,
     };
 
+    pluginContext = context;
+    teardowns ??= [];
+
     for (const plugin of plugins) {
       if (!fileDiscoverer && plugin.discoverFiles)
         fileDiscoverer = plugin.discoverFiles;
 
-      if (plugin.setup) await plugin.setup(pluginContext);
+      if (plugin.setup) await plugin.setup(context);
+
+      teardowns.push(() => plugin.teardown?.(context));
+
+      if (callingFile?.nestedRunsStopped) return;
     }
   }
 
@@ -96,39 +109,47 @@ const run = async (
       ).flat(1);
 
   if (pluginContext) runReporter = outsideCaptures(() => GLOBAL.reporter);
+  if (callingFile?.nestedRunsStopped) return;
+  if (showLogs) GLOBAL.reporter.onRunStart();
 
-  let code: Code = 1;
+  const result = await runTests(testFiles, runReporter, callingFile);
 
-  if (!callingFile?.nestedRunsStopped) {
-    if (showLogs) GLOBAL.reporter.onRunStart();
-    if (await runTests(testFiles, runReporter, callingFile)) code = 0;
+  if (callingFile?.nestedRunsStopped) return;
+
+  const code: Code = result ? 0 : 1;
+  const end = hrtime(start);
+  const total = hrtimeToMs(end);
+
+  timespan.duration = total;
+  timespan.finished = new Date();
+
+  if (showLogs) GLOBAL.reporter.onRunResult(runTotals(code));
+
+  if (!keepsNoExit(noExit)) {
+    const { exitCode } = process;
+
+    exit(code, GLOBAL.configs.quiet);
+
+    if (callingFile && (code === 0 || failCurrentRetry()))
+      process.exitCode = exitCode;
   }
 
-  if (!callingFile?.nestedRunsStopped) {
-    const end = hrtime(start);
-    const total = hrtimeToMs(end);
-
-    timespan.duration = total;
-    timespan.finished = new Date();
-
-    if (showLogs) GLOBAL.reporter.onRunResult(runTotals(code));
-
-    if (!keepsNoExit(noExit)) {
-      const { exitCode } = process;
-
-      exit(code, GLOBAL.configs.quiet);
-
-      if (callingFile && (code === 0 || failCurrentRetry()))
-        process.exitCode = exitCode;
-    }
-  }
-
-  if (plugins?.length && pluginContext) {
-    for (const plugin of plugins)
-      if (plugin.teardown) await plugin.teardown(pluginContext);
-  }
-
+  if (teardowns) await cleanUp(teardowns);
   if (keepsNoExit(noExit)) return code;
+};
+
+const runNested = async (
+  targetPaths: string | string[],
+  configs: Configs | undefined,
+  callingFile: InProcessFile
+): Promise<Code | undefined> => {
+  const teardowns: Teardown[] = [];
+
+  try {
+    return await run(targetPaths, configs, callingFile, teardowns);
+  } finally {
+    while (teardowns.length > 0) await cleanUp(teardowns).catch(() => {});
+  }
 };
 
 export const poku = (async (
@@ -144,7 +165,7 @@ export const poku = (async (
   try {
     if (callingFile)
       return await callingFile.startNestedRun(() =>
-        run(targetPaths, configs, callingFile)
+        runNested(targetPaths, configs, callingFile)
       );
 
     return await run(targetPaths, configs);
