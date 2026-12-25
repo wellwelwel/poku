@@ -1,4 +1,8 @@
-import { readSummaries, runScript } from '../__utils__/nested-run.test.js';
+import {
+  readReturnedValue,
+  readSummaries,
+  runScript,
+} from '../__utils__/nested-run.test.js';
 import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
 import { it } from '../../src/modules/helpers/it.js';
@@ -19,7 +23,7 @@ await describe('Programmatic runs that overlap without isolation', async () => {
     },
     {
       runs: 'overlapping-timeout',
-      scenario: 'slow',
+      scenario: 'hanging-alone',
       expected: '1,0',
       description: 'time out alone',
     },
@@ -33,9 +37,9 @@ await describe('Programmatic runs that overlap without isolation', async () => {
     await it(description, async () => {
       const output = await runScript(runs, scenario);
 
-      assert.match(
-        output,
-        new RegExp(`^returned ${expected}$`, 'm'),
+      assert.strictEqual(
+        readReturnedValue(output),
+        expected,
         'Each run needs to return its own code'
       );
     });

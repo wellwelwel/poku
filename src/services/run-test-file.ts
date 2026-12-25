@@ -1,5 +1,5 @@
 import type { StdioOptions } from 'node:child_process';
-import type { InProcessFile } from '../@types/in-process-file.js';
+import type { InProcessFile, OuterTests } from '../@types/in-process-file.js';
 import type { ReporterPlugin } from '../@types/poku.js';
 import { spawn } from 'node:child_process';
 import { relative } from 'node:path';
@@ -17,13 +17,14 @@ const STDIO_DEFAULT: StdioOptions = ['inherit', 'pipe', 'pipe'];
 export const runTestFile = async (
   path: string,
   runReporter?: ReturnType<ReporterPlugin>,
-  callingFile?: InProcessFile
+  callingFile?: InProcessFile,
+  outerTests?: OuterTests
 ): Promise<boolean> => {
   const { configs } = GLOBAL;
 
   if (configs.isolation === 'none') {
     const { runTestInProcess } = await import('./run-test-in-process.js');
-    return runTestInProcess(path, runReporter, callingFile);
+    return runTestInProcess(path, runReporter, callingFile, outerTests);
   }
 
   const { cwd, reporter } = GLOBAL;

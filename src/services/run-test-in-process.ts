@@ -1,4 +1,4 @@
-import type { InProcessFile } from '../@types/in-process-file.js';
+import type { InProcessFile, OuterTests } from '../@types/in-process-file.js';
 import type { ReporterPlugin } from '../@types/poku.js';
 import { AssertionError } from 'node:assert';
 import { Buffer } from 'node:buffer';
@@ -20,6 +20,7 @@ import {
 } from './in-process-file.js';
 import { failPendingReruns } from './retry.js';
 import { reportFileResult } from './run-test-common.js';
+import { peekOuterTests } from './uncaught-errors.js';
 
 const clearCachedFile = (url: URL): void => {
   const require = createRequire(url);
@@ -64,9 +65,10 @@ const mockProcess = (outputChunks: string[]) => {
 export const runTestInProcess = async (
   path: string,
   runReporter: ReturnType<ReporterPlugin> = GLOBAL.reporter,
-  callingFile?: InProcessFile
+  callingFile?: InProcessFile,
+  outerTests: OuterTests = peekOuterTests()
 ): Promise<boolean> => {
-  const inProcessFile = openInProcessFile(runReporter, callingFile);
+  const inProcessFile = openInProcessFile(runReporter, callingFile, outerTests);
   const { cwd, configs, reporter } = GLOBAL;
   const file = relative(cwd, path);
   const showLogs = !configs.quiet;

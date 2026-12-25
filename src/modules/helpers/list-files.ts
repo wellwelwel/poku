@@ -47,7 +47,7 @@ const getAllFilesInner = async (
       )
         return files;
 
-      if (states?.isSinglePath) {
+      if (states.isSinglePath && !peekInProcessFile()) {
         files.add(fullPath);
         return files;
       }

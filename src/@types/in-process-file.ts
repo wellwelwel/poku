@@ -4,11 +4,17 @@ import type { ReporterPlugin } from './plugin.js';
 
 export type NestedRun = () => Promise<Code | undefined>;
 
+export type OuterTests = {
+  depth: number;
+  listeners: NodeJS.UncaughtExceptionListener[];
+};
+
 export type InProcessFile = {
   reporter: ReturnType<ReporterPlugin>;
   callingFile: InProcessFile | undefined;
+  outerTests: OuterTests;
   started: boolean;
-  idle: boolean;
+  idleTurns: number;
   nestedRunsStopped: boolean;
   refusedRuns: number;
   nestedRuns: Set<() => void>;
@@ -19,5 +25,6 @@ export type InProcessFile = {
   restoreFileState: () => void;
   restoreRunState: (() => void) | undefined;
   startNestedRun: (run: NestedRun) => ReturnType<NestedRun>;
+  refuseNestedRun: () => Promise<Code>;
   stop: (message: string) => void;
 };

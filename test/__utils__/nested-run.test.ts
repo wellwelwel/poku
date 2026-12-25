@@ -7,6 +7,9 @@ export const fixtures = 'test/__fixtures__/e2e/in-process-nested-run';
 export const readSummaries = (output: string) =>
   output.match(/PASS › \d+ +FAIL › \d+/g);
 
+export const readReturnedValue = (output: string) =>
+  output.match(/^returned (.*)$/m)?.[1];
+
 export const runInProcess = async (scenario: string, options: string) => {
   const { exitCode, stdout } = await inspectPoku(
     `--isolation=none ${options}`,

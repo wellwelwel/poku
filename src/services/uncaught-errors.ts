@@ -1,6 +1,7 @@
+import type { OuterTests } from '../@types/in-process-file.js';
 import process from 'node:process';
-import { peekOriginCapture } from '../configs/assertion-capture.js';
-import { reportNativeError } from './hold-back.js';
+import { errorHoist } from '../configs/error-hoist.js';
+import { peekInProcessFile } from '../configs/in-process-file.js';
 
 export const addUncaughtErrorListener = (
   listener: (error: unknown) => void
@@ -16,9 +17,19 @@ export const removeUncaughtErrorListener = (
   process.removeListener('unhandledRejection', listener);
 };
 
-export const unlessCaptureIsLost =
-  (record: (error: unknown) => void) =>
-  (error: unknown): void => {
-    if (peekOriginCapture()) record(error);
-    else reportNativeError(error);
-  };
+export const peekOuterTests = (): OuterTests => ({
+  depth: errorHoist.depth,
+  listeners: process.listeners('uncaughtException'),
+});
+
+export const restoreOuterListener = (
+  listener: (error: unknown) => void
+): boolean => {
+  if (!peekInProcessFile()?.outerTests.listeners.includes(listener))
+    return false;
+
+  removeUncaughtErrorListener(listener);
+  addUncaughtErrorListener(listener);
+
+  return true;
+};

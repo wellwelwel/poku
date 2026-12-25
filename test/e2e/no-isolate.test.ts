@@ -5,6 +5,7 @@ import {
   isBuild,
   stripAnsi,
 } from '../__utils__/capture-cli.test.js';
+import { reportLines } from '../__utils__/report-lines.test.js';
 import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
 import { it } from '../../src/modules/helpers/it.js';
@@ -103,6 +104,22 @@ describe('--isolation=none', async () => {
     assert(
       (results.stdout + results.stderr).includes('uncaughtException'),
       'Needs to show uncaughtException message'
+    );
+  });
+
+  await it('uncaughtException in a test left behind by the previous file', async () => {
+    const { stdout } = await inspectPoku(
+      '--isolation=none no-isolate/late-uncaught.test.mts in-process-nested-run/nested/slow',
+      { cwd: 'test/__fixtures__/e2e' }
+    );
+    const lateTest = reportLines(stdout).find((line) =>
+      line.includes('● late test')
+    );
+
+    assert.strictEqual(
+      lateTest?.trim(),
+      '● late test [fail]',
+      'The test needs to receive its own uncaught error'
     );
   });
 

@@ -5,6 +5,7 @@ import { errorHoist } from '../configs/error-hoist.js';
 import { GLOBAL, timespan } from '../configs/poku.js';
 import { createResults, errors, results } from '../configs/results.js';
 import { retries } from '../configs/retry.js';
+import { uncaughtErrors } from '../configs/uncaught-errors.js';
 
 const unsetExitCode = GLOBAL.runtime === 'bun' ? 0 : undefined;
 
@@ -16,6 +17,7 @@ export const isolateFileState = (): (() => void) => {
   const { before, after } = each;
   const { runAsOnly } = GLOBAL;
   const { tracker } = retries;
+  const outerUncaughtErrors = { ...uncaughtErrors };
 
   process.exitCode = 0;
   GLOBAL.runAsOnly = false;
@@ -32,6 +34,7 @@ export const isolateFileState = (): (() => void) => {
     retries.tracker = tracker;
     each.before = before;
     each.after = after;
+    Object.assign(uncaughtErrors, outerUncaughtErrors);
   };
 };
 

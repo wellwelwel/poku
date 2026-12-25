@@ -1,5 +1,7 @@
 import type { Configs } from '../../../../../src/@types/poku.js';
+import { extname } from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import {
   afterEach,
   assert,
@@ -56,6 +58,25 @@ const startSuite = (path: string) => {
   });
 };
 
+const expectUncaughtErrors = () =>
+  it('expects uncaught errors', async () => {
+    const code = await poku(`${nested}/uncaught`, {
+      isolation: 'none',
+      noExit: true,
+      quiet: true,
+    });
+
+    assert.strictEqual(code, 1, 'nested code');
+  });
+
+const leaveUncaughtError = async () => {
+  setTimeout(() => {
+    throw new Error('native failure');
+  });
+
+  await sleep(20);
+};
+
 const expectSuccess = async (configs: Configs) => {
   const code = await poku([`${nested}/slow`, `${nested}/passing`], {
     ...configs,
@@ -89,6 +110,10 @@ const scenarios: Record<string, () => unknown> = {
     }),
   'reporter-name': () =>
     poku(`${nested}/passing`, { reporter: 'dot', noExit: true }),
+  'default-reporter': async () => {
+    await poku(`${nested}/passing`, { reporter: 'dot', noExit: true });
+    await poku(`${nested}/passing`, { reporter: 'poku', noExit: true });
+  },
   captured: async () => {
     const { report } = await captureAssertions(() =>
       poku(`${nested}/passing`, { noExit: true })
@@ -169,6 +194,60 @@ const scenarios: Record<string, () => unknown> = {
       });
     });
   },
+  excluding: async () => {
+    const file = `nested.test${extname(fileURLToPath(import.meta.url))}`;
+    const code = await poku(`${nested}/failing/${file}`, {
+      exclude: /failing/,
+      noExit: true,
+    });
+
+    assert.strictEqual(code, 0, 'nested code');
+  },
+  uncaught: async () => {
+    const listeners = process.listenerCount('unhandledRejection');
+
+    await expectUncaughtErrors();
+    await describe('calling suite', expectUncaughtErrors);
+
+    const { report } = await captureAssertions(expectUncaughtErrors);
+
+    report();
+
+    assert.strictEqual(
+      process.listenerCount('unhandledRejection'),
+      listeners,
+      'listener count'
+    );
+  },
+  'uncaught-in-suite': () =>
+    describe('calling suite', async () => {
+      await poku(`${nested}/uncaught`, { noExit: true });
+    }),
+  'uncaught-alone': () =>
+    describe('calling suite', async () => {
+      await it('leaves an error', leaveUncaughtError);
+    }),
+  'uncaught-beside-run': () =>
+    describe('calling suite', async () => {
+      await expectUncaughtErrors();
+      await it('leaves an error', leaveUncaughtError);
+    }),
+  'uncaught-after': async () => {
+    await it('leaves an error after a nested run', async () => {
+      await expectUncaughtErrors();
+      await leaveUncaughtError();
+    });
+  },
+  'uncaught-after-suite': async () => {
+    let run: Promise<unknown> | undefined;
+
+    await describe('calling suite', async () => {
+      run = poku(`${nested}/slow`, { noExit: true, quiet: true });
+      await sleep(300);
+    });
+    await run;
+    await it('leaves an error after its suite', leaveUncaughtError);
+  },
   only: () =>
     describe.only('calling suite', async () => {
       const code = await poku([`${fixtures}/other/failing`, `${nested}/only`], {
@@ -191,6 +270,8 @@ const scenarios: Record<string, () => unknown> = {
 
     assert.strictEqual(code, 1, 'nested code');
   },
+  'hanging-alone': () =>
+    poku(`${nested}/hanging`, { timeout: 0, noExit: true, plugins: [] }),
   'hanging-setup': () => {
     poku(`${nested}/passing`, {
       plugins: [{ setup: () => new Promise(() => {}) }],

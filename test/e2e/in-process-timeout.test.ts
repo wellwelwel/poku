@@ -1,5 +1,6 @@
 import {
   fixtures,
+  readReturnedValue,
   readSummaries,
   runInProcess,
   runScript,
@@ -147,9 +148,9 @@ await describe('Test file that times out during a nested run', async () => {
     await it(`does not start ${description}`, async () => {
       const output = await runScript('starts', scenario);
 
-      assert.match(
-        output,
-        new RegExp(`^returned ${expected}$`, 'm'),
+      assert.strictEqual(
+        readReturnedValue(output),
+        expected,
         'Nothing needs to start after the timeout'
       );
     });
@@ -158,6 +159,7 @@ await describe('Test file that times out during a nested run', async () => {
   for (const { scenario, description } of [
     { scenario: 'failing-hook', description: 'in a hook that fails' },
     { scenario: 'leaving', description: 'along with a run of its own' },
+    { scenario: 'endless', description: 'and its file never gives up' },
   ]) {
     await it(`gives the output to the next run when a nested run is stopped ${description}`, async () => {
       const output = await runScript('run-after-timeout', scenario);

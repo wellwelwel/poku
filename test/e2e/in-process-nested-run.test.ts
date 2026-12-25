@@ -1,5 +1,6 @@
 import {
   fixtures,
+  readReturnedValue,
   readSummaries,
   runInProcess,
   runScript,
@@ -139,7 +140,99 @@ await describe('Test file that starts a nested run', async () => {
         'The failure of the nested run must not reach the file'
       );
     });
+
+    await it(`passes when it expects the uncaught errors of a nested run with ${isolation} isolation`, async () => {
+      const { exitCode, events } = await runFixture(
+        'in-process-nested-run/caller/caller',
+        `--isolation=${isolation}`,
+        { SCENARIO: 'uncaught' }
+      );
+      const passingTest = [
+        '◌ expects uncaught errors',
+        '✔ nested code [success]',
+        '● expects uncaught errors [success]',
+      ];
+
+      assert.strictEqual(exitCode, 0, 'The file needs to pass');
+      assert.deepStrictEqual(
+        events.map((event) => event.trim()),
+        [
+          ...passingTest,
+          '◌ calling suite',
+          ...passingTest,
+          '● calling suite [success]',
+          ...passingTest,
+          '✔ listener count [success]',
+        ],
+        'The errors must not reach a test, a suite, or a capture of the file'
+      );
+    });
+
+    await it(`shows which nested test fails inside its suite with ${isolation} isolation`, async () => {
+      const { events } = await runFixture(
+        'in-process-nested-run/caller/caller',
+        `--isolation=${isolation}`,
+        { SCENARIO: 'uncaught-in-suite' }
+      );
+
+      assert.deepStrictEqual(
+        events.map((event) => event.trim()),
+        [
+          '◌ calling suite',
+          '◌ nested test',
+          '● nested test [fail]',
+          '◌ nested test',
+          '● nested test [fail]',
+          '● calling suite [success]',
+        ],
+        'Only the nested test needs to receive its uncaught error'
+      );
+    });
   }
+
+  for (const { scenario, title, description } of [
+    {
+      scenario: 'uncaught-after',
+      title: 'leaves an error after a nested run',
+      description: 'after a nested run',
+    },
+    {
+      scenario: 'uncaught-after-suite',
+      title: 'leaves an error after its suite',
+      description: 'after a suite that ends during a nested run',
+    },
+  ]) {
+    await it(`fails with an uncaught error of its own ${description}`, async () => {
+      const { exitCode, events } = await runFixture(
+        'in-process-nested-run/caller/caller',
+        '--isolation=none',
+        { SCENARIO: scenario }
+      );
+
+      assert.strictEqual(exitCode, 1, 'The file needs to fail');
+      assert.strictEqual(
+        events.pop()?.trim(),
+        `● ${title} [fail]`,
+        'The test needs to receive its own uncaught error'
+      );
+    });
+  }
+
+  await it('does not repeat its own uncaught error after a nested run', async () => {
+    const [alone, besideRun] = await Promise.all(
+      ['uncaught-alone', 'uncaught-beside-run'].map((scenario) =>
+        runFixture('in-process-nested-run/caller/caller', '--isolation=none', {
+          SCENARIO: scenario,
+        })
+      )
+    );
+
+    assert.strictEqual(
+      besideRun.nativeErrors,
+      alone.nativeErrors,
+      'The error needs to be printed as many times as without the nested run'
+    );
+  });
 
   await it('keeps its hooks and its result when only the nested run has no isolation', async () => {
     const { exitCode } = await runFixture(
@@ -166,6 +259,11 @@ await describe('Test file that starts a nested run', async () => {
       scenario: 'emitting',
       options: '',
       description: 'its result when a nested file emits the beforeExit event',
+    },
+    {
+      scenario: 'excluding',
+      options: '',
+      description: 'the files that a nested run excludes out of it',
     },
     {
       scenario: 'retried',
@@ -306,6 +404,13 @@ await describe('Programmatic run without isolation', async () => {
       description: 'runs a file each time, by its absolute or relative path',
     },
     {
+      runs: 'default-reporter',
+      scenario: 'default-reporter',
+      expected: '1',
+      description:
+        'receives the tests of a nested run that asks for the default reporter',
+    },
+    {
       runs: 'after-captured-run',
       scenario: 'captured',
       expected: '0',
@@ -315,9 +420,9 @@ await describe('Programmatic run without isolation', async () => {
     await it(description, async () => {
       const output = await runScript(runs, scenario);
 
-      assert.match(
-        output,
-        new RegExp(`^returned ${expected}$`, 'm'),
+      assert.strictEqual(
+        readReturnedValue(output),
+        expected,
         `The run needs to return ${expected}`
       );
     });

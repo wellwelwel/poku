@@ -5,7 +5,10 @@ import type { Configs, PluginContext, Poku } from '../../@types/poku.js';
 import { join } from 'node:path';
 import { env, hrtime, stdout } from 'node:process';
 import { outsideCaptures } from '../../configs/assertion-capture.js';
-import { peekInProcessFile } from '../../configs/in-process-file.js';
+import {
+  inProcessFiles,
+  peekInProcessFile,
+} from '../../configs/in-process-file.js';
 import {
   activeRuns,
   GLOBAL,
@@ -25,6 +28,9 @@ export const onSigint = () => {
 };
 
 process.once('SIGINT', onSigint);
+
+const keepsNoExit = (initialNoExit: boolean | undefined) =>
+  GLOBAL.configs.noExit || (inProcessFiles.length > 0 && initialNoExit);
 
 const run = async (
   targetPaths: string | string[],
@@ -52,8 +58,8 @@ const run = async (
     const { reporter } = await import('../../services/reporter.js');
 
     if (plugin in reporter) GLOBAL.reporter = reporter[plugin]();
-  } else if (plugin === 'poku' && activeRuns.count === 1) {
-    GLOBAL.reporter = initialReporter;
+  } else if (plugin === 'poku' && (callingFile || activeRuns.count === 1)) {
+    GLOBAL.reporter = callingFile?.reporter ?? initialReporter;
   }
 
   const plugins = GLOBAL.configs.plugins;
@@ -107,7 +113,7 @@ const run = async (
 
     if (showLogs) GLOBAL.reporter.onRunResult(runTotals(code));
 
-    if (!noExit && !GLOBAL.configs.noExit) {
+    if (!keepsNoExit(noExit)) {
       const { exitCode } = process;
 
       exit(code, GLOBAL.configs.quiet);
@@ -122,7 +128,7 @@ const run = async (
       if (plugin.teardown) await plugin.teardown(pluginContext);
   }
 
-  if (noExit || GLOBAL.configs.noExit) return code;
+  if (keepsNoExit(noExit)) return code;
 };
 
 export const poku = (async (
@@ -130,6 +136,8 @@ export const poku = (async (
   configs?: Configs
 ): Promise<Code | undefined> => {
   const callingFile = peekInProcessFile();
+
+  if (callingFile?.nestedRunsStopped) return callingFile.refuseNestedRun();
 
   activeRuns.count++;
 

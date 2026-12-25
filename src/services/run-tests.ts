@@ -9,6 +9,7 @@ import { availableParallelism } from '../polyfills/os.js';
 import { hr, log } from '../services/write.js';
 import { format } from './format.js';
 import { runTestFile } from './run-test-file.js';
+import { peekOuterTests } from './uncaught-errors.js';
 
 const { cwd } = GLOBAL;
 
@@ -26,6 +27,8 @@ export const runTests = (
 
   const { configs } = GLOBAL;
   const showLogs = !configs.quiet;
+  const outerTests =
+    configs.isolation === 'none' ? peekOuterTests() : undefined;
   const failFastError = `  ${format('ℹ').fail()} ${format('failFast').bold()} is enabled`;
   const totalFiles = files.length;
   const concurrency: number = (() => {
@@ -52,7 +55,12 @@ export const runTests = (
 
     activeTests++;
 
-    const testPassed = await runTestFile(filePath, runReporter, callingFile);
+    const testPassed = await runTestFile(
+      filePath,
+      runReporter,
+      callingFile,
+      outerTests
+    );
 
     if (callingFile?.nestedRunsStopped) nextIndex = totalFiles;
     else if (testPassed) ++results.passed;

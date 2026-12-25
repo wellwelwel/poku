@@ -22,6 +22,7 @@ import { createScopedRunner } from '../../services/retry.js';
 import {
   addUncaughtErrorListener,
   removeUncaughtErrorListener,
+  restoreOuterListener,
 } from '../../services/uncaught-errors.js';
 import { createOnlyDescribe, skip, todo } from './modifiers.js';
 
@@ -58,6 +59,8 @@ const describeBase = async (
   let end: [number, number];
 
   const onUncaughtError = (error: unknown): void => {
+    if (restoreOuterListener(onUncaughtError)) return;
+
     success = false;
     failSuiteFromUncaughtError(scopeHoist, error);
     reportNativeError(error);

@@ -1,6 +1,7 @@
 import type { Configs } from '../../../../src/@types/poku.js';
 import { basename, extname, resolve } from 'node:path';
 import process from 'node:process';
+import { setTimeout } from 'node:timers';
 import { exit, poku, sleep } from '../../../../src/modules/index.js';
 import { createReporter } from '../../../../src/modules/plugins.js';
 
@@ -46,6 +47,19 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       await runDiscovered(passing),
     ];
   },
+  'default-reporter': async () => {
+    let nestedTests = 0;
+
+    await run(['caller'], {
+      reporter: createReporter({
+        onItEnd: ({ title }) => {
+          if (title === 'nested test') nestedTests++;
+        },
+      }),
+    });
+
+    return nestedTests;
+  },
   'after-captured-run': async () => {
     await run(['caller'], {
       reporter: createReporter({
@@ -60,6 +74,30 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     await run(['caller']);
 
     return run(['other/titled'], { isolation: 'process' });
+  },
+  'setup-exit': async () => {
+    let exits = 0;
+
+    const code = await run(['other/passing'], {
+      isolation: process.env.SCENARIO === 'none' ? 'none' : 'process',
+      reporter: createReporter({
+        onExit: () => {
+          exits++;
+        },
+      }),
+      plugins: [
+        {
+          setup: async () => {
+            await poku(`${fixtures}/other/passing`, {
+              noExit: false,
+              plugins: [],
+            });
+          },
+        },
+      ],
+    });
+
+    return `${code} after ${exits} exits`;
   },
   'start-time': async () => {
     let firstFile = 0;
@@ -145,10 +183,11 @@ const scenarios: Record<string, () => Promise<unknown>> = {
   },
   'overlapping-timeout': () =>
     Promise.all([
-      run(['caller'], { timeout: 500 }),
-      runLater(250, ['other/calling']),
+      run(['caller'], { timeout: 1000 }),
+      runLater(600, ['other/calling']),
     ]),
 };
 
 console.log(`returned ${await scenarios[process.argv[2]]()}`);
 exit(0);
+setTimeout(() => process.exit(), 1000).unref();

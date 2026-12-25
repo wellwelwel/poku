@@ -1,9 +1,14 @@
 import type { Code } from '../@types/code.js';
-import type { InProcessFile, NestedRun } from '../@types/in-process-file.js';
+import type {
+  InProcessFile,
+  NestedRun,
+  OuterTests,
+} from '../@types/in-process-file.js';
 import type { ReporterPlugin } from '../@types/poku.js';
 import process from 'node:process';
 import { setImmediate } from 'node:timers';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { errorHoist } from '../configs/error-hoist.js';
 import {
   inProcessFiles,
   peekInProcessFile,
@@ -14,6 +19,7 @@ import { isolateFileState, isolateRunState } from './in-process-state.js';
 const pendingMessage = `${format('● Pending: test file never ended').fail().bold()}`;
 const callingFileReactionTime = 10;
 const refusedRunsLimit = 1000;
+const idleTurnsLimit = 100;
 
 const refuseNestedRun = (file: InProcessFile): Promise<Code> => {
   file.refusedRuns++;
@@ -27,8 +33,6 @@ const startNestedRun = (
   file: InProcessFile,
   run: NestedRun
 ): ReturnType<NestedRun> => {
-  if (file.nestedRunsStopped) return refuseNestedRun(file);
-
   file.restoreRunState ??= isolateRunState();
 
   return new Promise((resolve, reject) => {
@@ -46,13 +50,15 @@ const startNestedRun = (
 
 export const openInProcessFile = (
   reporter: ReturnType<ReporterPlugin>,
-  callingFile: InProcessFile | undefined
+  callingFile: InProcessFile | undefined,
+  outerTests: OuterTests
 ): InProcessFile => {
   const file: InProcessFile = {
     reporter,
     callingFile,
+    outerTests,
     started: false,
-    idle: false,
+    idleTurns: 0,
     nestedRunsStopped: false,
     refusedRuns: 0,
     nestedRuns: new Set(),
@@ -63,9 +69,11 @@ export const openInProcessFile = (
     restoreFileState: isolateFileState(),
     restoreRunState: undefined,
     startNestedRun: (run) => startNestedRun(file, run),
+    refuseNestedRun: () => refuseNestedRun(file),
     stop: (message) => stopInProcessFile(file, message),
   };
 
+  errorHoist.depth -= outerTests.depth;
   inProcessFiles.push(file);
 
   return file;
@@ -122,6 +130,7 @@ export const closeInProcessFile = (file: InProcessFile): void => {
 
   if (nextFile) nextFile.restoreFileState = file.restoreFileState;
 
+  errorHoist.depth += file.outerTests.depth;
   inProcessFiles.splice(index, 1);
 
   file.restoreFileState();
@@ -133,13 +142,13 @@ const stopIdleFile = (): void => {
 
   if (!file || (!file.callingFile && file.nestedRuns.size === 0)) return;
 
-  if (file.idle) {
+  if (file.idleTurns >= idleTurnsLimit) {
     stopInProcessFile(file, pendingMessage);
     return;
   }
 
   setImmediate(() => {
-    file.idle = true;
+    file.idleTurns++;
   });
 };
 
