@@ -19,10 +19,14 @@ export const runInProcess = async (scenario: string, options: string) => {
   return { exitCode, output: stripAnsi(stdout) };
 };
 
-export const runScript = async (runs: string, scenario: string) => {
+export const runScript = async (
+  runs: string,
+  scenario: string,
+  env?: Record<string, string>
+) => {
   const { stdout } = await inspectCLI(
     [...runner(`_.${ext}`), `${fixtures}/runs.${ext}`, runs].join(' '),
-    { env: { ...process.env, SCENARIO: scenario } }
+    { env: { ...process.env, ...env, SCENARIO: scenario } }
   );
 
   return stripAnsi(stdout);

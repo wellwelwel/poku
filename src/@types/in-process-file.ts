@@ -1,12 +1,19 @@
 import type { ChildProcess } from 'node:child_process';
+import type { ProcessEventMap } from 'node:process';
 import type { Code } from './code.js';
 import type { ReporterPlugin } from './plugin.js';
+import type { UncaughtErrorListener } from './uncaught-errors.js';
+
+type ProcessListener<Event extends keyof ProcessEventMap> = (
+  ...eventArguments: ProcessEventMap[Event]
+) => void;
 
 export type NestedRun = () => Promise<Code | undefined>;
 
 export type OuterTests = {
   depth: number;
-  listeners: NodeJS.UncaughtExceptionListener[];
+  exceptionListeners: ProcessListener<'uncaughtException'>[];
+  rejectionListeners: ProcessListener<'unhandledRejection'>[];
 };
 
 export type InProcessFile = {
@@ -14,7 +21,6 @@ export type InProcessFile = {
   callingFile: InProcessFile | undefined;
   outerTests: OuterTests;
   started: boolean;
-  idleTurns: number;
   nestedRunsStopped: boolean;
   refusedRuns: number;
   nestedRuns: Set<() => void>;
@@ -26,5 +32,6 @@ export type InProcessFile = {
   restoreRunState: (() => void) | undefined;
   startNestedRun: (run: NestedRun) => ReturnType<NestedRun>;
   refuseNestedRun: () => Promise<Code>;
+  restoreOuterListener: (listener: UncaughtErrorListener) => boolean;
   stop: (message: string) => void;
 };

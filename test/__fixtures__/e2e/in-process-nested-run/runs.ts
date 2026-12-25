@@ -1,4 +1,6 @@
+import type { ChildProcess } from 'node:child_process';
 import type { Configs } from '../../../../src/@types/poku.js';
+import { once } from 'node:events';
 import { basename, extname, resolve } from 'node:path';
 import process from 'node:process';
 import { setTimeout } from 'node:timers';
@@ -20,6 +22,18 @@ const runLater = (milliseconds: number, paths: string[], configs?: Configs) =>
       {
         setup: async () => {
           await sleep(milliseconds);
+        },
+      },
+    ],
+  });
+
+const runUntilReady = (onProcess: (child: ChildProcess) => void) =>
+  run(['caller'], {
+    plugins: [
+      {
+        onTestProcess: (child) => {
+          child.stdout?.once('data', () => run(['missing']));
+          onProcess(child);
         },
       },
     ],
@@ -145,6 +159,54 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       timeout: 0,
       reporter: 'poku',
     });
+  },
+  'stubborn-process': async () => {
+    const output: string[] = [];
+    let ending: Promise<unknown[]> | undefined;
+
+    const readOutput = (data: unknown) => {
+      output.push(...(String(data).match(/ready|left behind/g) ?? []));
+    };
+
+    await runUntilReady((child) => {
+      ending = once(child, 'close');
+      child.stdout?.on('data', readOutput);
+      child.stderr?.on('data', readOutput);
+    });
+
+    const [, signal] = (await ending) ?? [];
+
+    return `${signal} after ${output}`;
+  },
+  'stubborn-process-exit': async () => {
+    await runUntilReady(() => {});
+    process.exit();
+  },
+  'timeout-between-runs': async () => {
+    const timeout = 300;
+    let end = 0;
+    let slowResults = 0;
+
+    await run(['caller'], {
+      timeout,
+      reporter: createReporter({
+        onFileStart: () => {
+          end ||= Date.now() + timeout;
+        },
+        onFileResult: ({ path }) => {
+          if (path.relative.includes('slow')) slowResults++;
+        },
+      }),
+      plugins: [
+        {
+          teardown: async () => {
+            await sleep(end - Date.now() - 5);
+          },
+        },
+      ],
+    });
+
+    return slowResults;
   },
   'overlapping-runs': () =>
     Promise.all([run(['nested/slow']), runLater(100, ['nested/slow'])]),

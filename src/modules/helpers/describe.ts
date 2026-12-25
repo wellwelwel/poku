@@ -2,6 +2,7 @@ import type { Describe, DescribeOptions } from '../../@types/describe.js';
 import type { TestCb } from '../../@types/poku.js';
 import process from 'node:process';
 import { peekErrorHoist } from '../../configs/error-hoist.js';
+import { peekInProcessFile } from '../../configs/in-process-file.js';
 import { indentation } from '../../configs/indentation.js';
 import { GLOBAL } from '../../configs/poku.js';
 import {
@@ -22,7 +23,6 @@ import { createScopedRunner } from '../../services/retry.js';
 import {
   addUncaughtErrorListener,
   removeUncaughtErrorListener,
-  restoreOuterListener,
 } from '../../services/uncaught-errors.js';
 import { createOnlyDescribe, skip, todo } from './modifiers.js';
 
@@ -59,7 +59,7 @@ const describeBase = async (
   let end: [number, number];
 
   const onUncaughtError = (error: unknown): void => {
-    if (restoreOuterListener(onUncaughtError)) return;
+    if (peekInProcessFile()?.restoreOuterListener(onUncaughtError)) return;
 
     success = false;
     failSuiteFromUncaughtError(scopeHoist, error);

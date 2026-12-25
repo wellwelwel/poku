@@ -2,6 +2,7 @@ import type { InProcessFile } from '../@types/in-process-file.js';
 import type { ReporterPlugin } from '../@types/poku.js';
 import { relative } from 'node:path';
 import process, { exit } from 'node:process';
+import { peekOuterTests } from '../configs/in-process-file.js';
 import { deepOptions, GLOBAL } from '../configs/poku.js';
 import { results } from '../configs/results.js';
 import { hasOnly } from '../parsers/get-arg.js';
@@ -9,7 +10,6 @@ import { availableParallelism } from '../polyfills/os.js';
 import { hr, log } from '../services/write.js';
 import { format } from './format.js';
 import { runTestFile } from './run-test-file.js';
-import { peekOuterTests } from './uncaught-errors.js';
 
 const { cwd } = GLOBAL;
 

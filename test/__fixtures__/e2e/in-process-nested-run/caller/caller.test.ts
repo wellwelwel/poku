@@ -77,6 +77,24 @@ const leaveUncaughtError = async () => {
   await sleep(20);
 };
 
+const leaveUnhandledRejection = async () => {
+  Promise.reject(new Error('native failure'));
+
+  await sleep(20);
+};
+
+const leaveErrorsAround = (
+  run: () => unknown,
+  leaveError: () => Promise<void>,
+  leaveOtherError: () => Promise<void>
+) =>
+  it('leaves errors', async () => {
+    await leaveError();
+    await run();
+    await leaveError();
+    await leaveOtherError();
+  });
+
 const expectSuccess = async (configs: Configs) => {
   const code = await poku([`${nested}/slow`, `${nested}/passing`], {
     ...configs,
@@ -223,15 +241,31 @@ const scenarios: Record<string, () => unknown> = {
     describe('calling suite', async () => {
       await poku(`${nested}/uncaught`, { noExit: true });
     }),
-  'uncaught-alone': () =>
+  'uncaught-last': () =>
     describe('calling suite', async () => {
       await it('leaves an error', leaveUncaughtError);
     }),
-  'uncaught-beside-run': () =>
+  'uncaught-last-beside-run': () =>
     describe('calling suite', async () => {
       await expectUncaughtErrors();
       await it('leaves an error', leaveUncaughtError);
     }),
+  'uncaught-first': () =>
+    leaveErrorsAround(() => {}, leaveUncaughtError, leaveUnhandledRejection),
+  'uncaught-first-beside-run': () =>
+    leaveErrorsAround(
+      expectUncaughtErrors,
+      leaveUncaughtError,
+      leaveUnhandledRejection
+    ),
+  'unhandled-first': () =>
+    leaveErrorsAround(() => {}, leaveUnhandledRejection, leaveUncaughtError),
+  'unhandled-first-beside-run': () =>
+    leaveErrorsAround(
+      expectUncaughtErrors,
+      leaveUnhandledRejection,
+      leaveUncaughtError
+    ),
   'uncaught-after': async () => {
     await it('leaves an error after a nested run', async () => {
       await expectUncaughtErrors();
@@ -267,8 +301,10 @@ const scenarios: Record<string, () => unknown> = {
     const code = await poku([`${nested}/hanging`, `${nested}/passing`], {
       noExit: true,
     });
+    const nextCode = await poku(`${nested}/emitting`, { noExit: true });
 
     assert.strictEqual(code, 1, 'nested code');
+    assert.strictEqual(nextCode, 0, 'next nested code');
   },
   'hanging-alone': () =>
     poku(`${nested}/hanging`, { timeout: 0, noExit: true, plugins: [] }),
@@ -332,6 +368,8 @@ const scenarios: Record<string, () => unknown> = {
         },
       ],
     }),
+  'stubborn-process': () =>
+    poku(`${nested}/stubborn`, { isolation: 'process', timeout: 0 }),
   endless: async () => {
     while (true) await poku(`${nested}/slow`, { timeout: 0 });
   },
@@ -345,6 +383,13 @@ const scenarios: Record<string, () => unknown> = {
           },
         },
       ],
+    });
+  },
+  'pausing-suite': () => {
+    describe('calling suite', async () => {
+      await poku(`${nested}/passing`, { timeout: 0 });
+      await sleep(8);
+      await poku(`${nested}/slow`, { timeout: 0 });
     });
   },
   pausing: async () => {

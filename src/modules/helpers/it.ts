@@ -13,6 +13,7 @@ import {
   isInsideDescribe,
   peekErrorHoist,
 } from '../../configs/error-hoist.js';
+import { peekInProcessFile } from '../../configs/in-process-file.js';
 import { indentation } from '../../configs/indentation.js';
 import { GLOBAL } from '../../configs/poku.js';
 import {
@@ -33,7 +34,6 @@ import { createScopedRunner } from '../../services/retry.js';
 import {
   addUncaughtErrorListener,
   removeUncaughtErrorListener,
-  restoreOuterListener,
 } from '../../services/uncaught-errors.js';
 import { createOnlyIt, skip, todo } from './modifiers.js';
 
@@ -116,7 +116,8 @@ export const itBase = async (
           const testScope = retries.tracker?.storage.getStore();
 
           const onUncaughtError = (error: unknown): void => {
-            if (restoreOuterListener(onUncaughtError)) return;
+            if (peekInProcessFile()?.restoreOuterListener(onUncaughtError))
+              return;
 
             if (originCapture && !peekOriginCapture()) {
               reportNativeError(error);

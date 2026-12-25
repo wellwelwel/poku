@@ -10,6 +10,7 @@ import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
 import { it } from '../../src/modules/helpers/it.js';
 import { getRuntime } from '../../src/parsers/get-runtime.js';
+import { isWindows } from '../../src/parsers/os.js';
 
 await describe('Run without isolation whose test file starts a nested run', async () => {
   for (const { scenario, description } of [
@@ -218,21 +219,43 @@ await describe('Test file that starts a nested run', async () => {
     });
   }
 
-  await it('does not repeat its own uncaught error after a nested run', async () => {
-    const [alone, besideRun] = await Promise.all(
-      ['uncaught-alone', 'uncaught-beside-run'].map((scenario) =>
-        runFixture('in-process-nested-run/caller/caller', '--isolation=none', {
-          SCENARIO: scenario,
-        })
-      )
-    );
+  for (const { scenario, description } of [
+    {
+      scenario: 'uncaught-last',
+      description: 'before an uncaught exception',
+    },
+    {
+      scenario: 'uncaught-first',
+      description: 'after an uncaught exception',
+    },
+    {
+      scenario: 'unhandled-first',
+      description: 'after an unhandled rejection',
+    },
+  ]) {
+    await it(`receives the same errors of its own when a nested run comes ${description}`, async () => {
+      const [alone, besideRun] = await Promise.all(
+        [scenario, `${scenario}-beside-run`].map((name) =>
+          runFixture(
+            'in-process-nested-run/caller/caller',
+            '--isolation=none',
+            { SCENARIO: name }
+          )
+        )
+      );
 
-    assert.strictEqual(
-      besideRun.nativeErrors,
-      alone.nativeErrors,
-      'The error needs to be printed as many times as without the nested run'
-    );
-  });
+      assert.notStrictEqual(
+        alone.nativeErrors,
+        0,
+        'The errors need to be printed'
+      );
+      assert.strictEqual(
+        besideRun.nativeErrors,
+        alone.nativeErrors,
+        'Each error needs to be printed as many times as without the nested run'
+      );
+    });
+  }
 
   await it('keeps its hooks and its result when only the nested run has no isolation', async () => {
     const { exitCode } = await runFixture(
@@ -409,6 +432,13 @@ await describe('Programmatic run without isolation', async () => {
       expected: '1',
       description:
         'receives the tests of a nested run that asks for the default reporter',
+    },
+    {
+      runs: 'stubborn-process',
+      scenario: 'stubborn-process',
+      expected: `${isWindows ? 'SIGTERM' : 'SIGKILL'} after ready`,
+      description:
+        'ends the process of a stopped nested run that ignores the signal and leaves its output open',
     },
     {
       runs: 'after-captured-run',

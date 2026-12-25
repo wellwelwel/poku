@@ -5,9 +5,11 @@ import { Buffer } from 'node:buffer';
 import { createRequire } from 'node:module';
 import { relative } from 'node:path';
 import process from 'node:process';
+import { clearTimeout, setTimeout } from 'node:timers';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { outsideCaptures } from '../configs/assertion-capture.js';
+import { peekOuterTests } from '../configs/in-process-file.js';
 import { loadedFiles } from '../configs/loaded-files.js';
 import { GLOBAL } from '../configs/poku.js';
 import { timeoutMessage } from '../parsers/output.js';
@@ -20,7 +22,6 @@ import {
 } from './in-process-file.js';
 import { failPendingReruns } from './retry.js';
 import { reportFileResult } from './run-test-common.js';
-import { peekOuterTests } from './uncaught-errors.js';
 
 const clearCachedFile = (url: URL): void => {
   const require = createRequire(url);
