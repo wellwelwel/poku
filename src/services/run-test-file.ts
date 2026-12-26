@@ -77,7 +77,7 @@ export const runTestFile = async (
     child.stdout!.on('data', stdOut);
     child.stderr!.on('data', stdOut);
 
-    callingFile?.nestedProcesses.add(child);
+    callingFile?.nestedRuns?.processes.add(child);
 
     if (plugins?.length) {
       for (const plugin of plugins)
@@ -99,7 +99,7 @@ export const runTestFile = async (
     child.on('close', async (code) => {
       if (killTimer) clearTimeout(killTimer);
 
-      callingFile?.nestedProcesses.delete(child);
+      callingFile?.nestedRuns?.processes.delete(child);
 
       if (callingFile?.nestedRunsStopped) {
         resolve(finishStoppedFile(file, configs));

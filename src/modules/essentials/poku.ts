@@ -1,6 +1,6 @@
 import type { Code } from '../../@types/code.js';
 import type { InProcessFile } from '../../@types/in-process-file.js';
-import type { PokuPlugin, Teardown } from '../../@types/plugin.js';
+import type { PokuPlugin, StartedPlugins } from '../../@types/plugin.js';
 import type { Configs, PluginContext, Poku } from '../../@types/poku.js';
 import { join } from 'node:path';
 import { env, hrtime, stdout } from 'node:process';
@@ -32,15 +32,11 @@ process.once('SIGINT', onSigint);
 const keepsNoExit = (initialNoExit: boolean | undefined) =>
   GLOBAL.configs.noExit || (inProcessFiles.length > 0 && initialNoExit);
 
-const cleanUp = async (teardowns: Teardown[]): Promise<void> => {
-  while (teardowns.length > 0) await teardowns.shift()?.();
-};
-
 const run = async (
   targetPaths: string | string[],
   configs?: Configs,
   callingFile?: InProcessFile,
-  nestedTeardowns?: Teardown[]
+  startedPlugins?: StartedPlugins
 ): Promise<Code | undefined> => {
   if (configs) GLOBAL.configs = { ...GLOBAL.configs, ...configs };
 
@@ -71,10 +67,9 @@ const run = async (
   let runReporter = outsideCaptures(() => GLOBAL.reporter);
   let pluginContext: PluginContext | undefined;
   let fileDiscoverer: PokuPlugin['discoverFiles'];
-  let teardowns = nestedTeardowns;
 
   if (plugins?.length) {
-    const context: PluginContext = {
+    pluginContext = {
       configs: GLOBAL.configs,
       runtime: GLOBAL.runtime,
       cwd: GLOBAL.cwd,
@@ -85,16 +80,13 @@ const run = async (
       reporter: runReporter,
     };
 
-    pluginContext = context;
-    teardowns ??= [];
-
     for (const plugin of plugins) {
       if (!fileDiscoverer && plugin.discoverFiles)
         fileDiscoverer = plugin.discoverFiles;
 
-      if (plugin.setup) await plugin.setup(context);
+      if (plugin.setup) await plugin.setup(pluginContext);
 
-      teardowns.push(() => plugin.teardown?.(context));
+      startedPlugins?.push([plugin, pluginContext]);
 
       if (callingFile?.nestedRunsStopped) return;
     }
@@ -134,23 +126,25 @@ const run = async (
       process.exitCode = exitCode;
   }
 
-  if (teardowns) await cleanUp(teardowns);
+  if (plugins?.length && pluginContext) {
+    for (const plugin of plugins) {
+      startedPlugins?.shift();
+
+      if (plugin.teardown) await plugin.teardown(pluginContext);
+    }
+  }
+
   if (keepsNoExit(noExit)) return code;
 };
 
-const runNested = async (
+const runNested = (
   targetPaths: string | string[],
   configs: Configs | undefined,
   callingFile: InProcessFile
-): Promise<Code | undefined> => {
-  const teardowns: Teardown[] = [];
-
-  try {
-    return await run(targetPaths, configs, callingFile, teardowns);
-  } finally {
-    while (teardowns.length > 0) await cleanUp(teardowns).catch(() => {});
-  }
-};
+): Promise<Code | undefined> =>
+  callingFile.startNestedRun((startedPlugins) =>
+    run(targetPaths, configs, callingFile, startedPlugins)
+  );
 
 export const poku = (async (
   targetPaths: string | string[],
@@ -163,10 +157,7 @@ export const poku = (async (
   activeRuns.count++;
 
   try {
-    if (callingFile)
-      return await callingFile.startNestedRun(() =>
-        runNested(targetPaths, configs, callingFile)
-      );
+    if (callingFile) return await runNested(targetPaths, configs, callingFile);
 
     return await run(targetPaths, configs);
   } finally {

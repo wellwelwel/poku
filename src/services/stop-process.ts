@@ -1,6 +1,6 @@
 import type { ChildProcess } from 'node:child_process';
-import process from 'node:process';
 import { setTimeout } from 'node:timers';
+import { ensureListener } from './process-listener.js';
 
 const reactionTime = 1000;
 const stoppedProcesses = new Set<ChildProcess>();
@@ -11,8 +11,13 @@ const endProcess = (child: ChildProcess): void => {
   child.stderr?.destroy();
 };
 
+const endStoppedProcesses = (): void => {
+  stoppedProcesses.forEach(endProcess);
+};
+
 export const stopProcess = (child: ChildProcess): void => {
   stoppedProcesses.add(child);
+  ensureListener('exit', endStoppedProcesses);
   child.once('close', () => stoppedProcesses.delete(child));
   child.kill();
 
@@ -20,7 +25,3 @@ export const stopProcess = (child: ChildProcess): void => {
     endProcess(child);
   }, reactionTime).unref();
 };
-
-process.on('exit', () => {
-  stoppedProcesses.forEach(endProcess);
-});

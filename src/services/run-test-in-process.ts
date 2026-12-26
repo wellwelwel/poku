@@ -120,12 +120,12 @@ export const runTestInProcess = async (
     result = false;
   }
 
-  if (inProcessFile.nestedRuns.size > 0) {
+  if (inProcessFile.nestedRuns?.active.size) {
     if (process.exitCode) result = false;
 
     process.exitCode = 0;
 
-    await waitForNestedRuns(inProcessFile);
+    await waitForNestedRuns(inProcessFile.nestedRuns);
   }
 
   if (killTimer) clearTimeout(killTimer);

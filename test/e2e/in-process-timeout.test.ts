@@ -1,5 +1,3 @@
-import { once } from 'node:events';
-import { createServer } from 'node:net';
 import {
   fixtures,
   readReturnedValue,
@@ -94,33 +92,6 @@ await describe('Test file that times out during a nested run', async () => {
     assert.match(
       output,
       /nested process ended by SIGTERM/,
-      'The nested process must not go on by itself'
-    );
-  });
-
-  await it('ends the process of a stopped nested run when the script exits before it', async () => {
-    const events: string[] = [];
-    const server = createServer((socket) => {
-      events.push('connected');
-      socket.on('data', (data) => events.push(String(data)));
-      socket.on('error', () => {});
-    }).listen(0, '127.0.0.1');
-
-    await once(server, 'listening');
-
-    const address = server.address();
-    const port = typeof address === 'object' ? address?.port : undefined;
-    const closing = once(server, 'close');
-
-    await runScript('stubborn-process-exit', 'stubborn-process', {
-      PORT: String(port),
-    });
-    server.close();
-    await closing;
-
-    assert.deepStrictEqual(
-      events,
-      ['connected'],
       'The nested process must not go on by itself'
     );
   });

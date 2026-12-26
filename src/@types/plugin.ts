@@ -33,7 +33,7 @@ export type PokuPlugin = {
   ) => string[] | Promise<string[]>;
 };
 
-export type Teardown = () => void | Promise<void>;
+export type StartedPlugins = [PokuPlugin, PluginContext][];
 
 export type Results = {
   code: number;

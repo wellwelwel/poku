@@ -1,3 +1,5 @@
+import { once } from 'node:events';
+import { createServer } from 'node:net';
 import {
   fixtures,
   readReturnedValue,
@@ -184,6 +186,16 @@ await describe('Test file that starts a nested run', async () => {
         'Only the nested test needs to receive its uncaught error'
       );
     });
+
+    await it(`cleans up a plugin that joins its nested run late with ${isolation} isolation`, async () => {
+      const { exitCode } = await runCaller('joining-plugin', isolation);
+
+      assert.strictEqual(
+        exitCode,
+        0,
+        'Each plugin needs to clean up once, in order'
+      );
+    });
   }
 
   for (const { scenario, title, description } of [
@@ -250,6 +262,12 @@ await describe('Test file that starts a nested run', async () => {
     assert.strictEqual(exitCode, 0, 'The file needs to pass');
   });
 
+  await it('fails when a nested file exits before a retry recovers its failure', async () => {
+    const { exitCode } = await runCaller('exiting-before-recovery', 'process');
+
+    assert.strictEqual(exitCode, 1, 'The file needs to fail');
+  });
+
   for (const { scenario, options, description } of [
     {
       scenario: 'repeated',
@@ -282,9 +300,9 @@ await describe('Test file that starts a nested run', async () => {
       description: 'the code of a nested run inside a retry',
     },
     {
-      scenario: 'counting-clean-ups',
+      scenario: 'repeated-plugin',
       options: '',
-      description: 'a single clean-up for each plugin of a nested run',
+      description: 'a clean-up for each setup of a plugin listed twice',
     },
   ]) {
     await it(`keeps ${description}`, async () => {
@@ -340,6 +358,16 @@ await describe('Test file that starts a nested run', async () => {
       assert.match(output, /nested teardown/, 'The plugin needs to clean up');
     });
   }
+
+  await it('waits for the clean-up of a nested run that fails', async () => {
+    const output = await runScript('caller', 'slow-clean-up');
+
+    assert.match(
+      output,
+      /^ *nested teardown$[\s\S]*^returned 1$/m,
+      'The clean-up needs to end before the calling file'
+    );
+  });
 
   await it('keeps what it prints to stderr in its result', async () => {
     const { output } = await runInProcess(
@@ -439,6 +467,13 @@ await describe('Programmatic run without isolation', async () => {
       description: 'runs a file each time, by its absolute or relative path',
     },
     {
+      runs: 'many-callers',
+      scenario: 'no-exit',
+      expected: '0',
+      description:
+        'does not cause warnings when many of its files start nested runs',
+    },
+    {
       runs: 'default-reporter',
       scenario: 'default-reporter',
       expected: '1',
@@ -469,6 +504,33 @@ await describe('Programmatic run without isolation', async () => {
       );
     });
   }
+
+  await it('ends the process of a stopped nested run when the script exits before it', async () => {
+    const events: string[] = [];
+    const server = createServer((socket) => {
+      events.push('connected');
+      socket.on('data', (data) => events.push(String(data)));
+      socket.on('error', () => {});
+    }).listen(0, '127.0.0.1');
+
+    await once(server, 'listening');
+
+    const address = server.address();
+    const port = typeof address === 'object' ? address?.port : undefined;
+    const closing = once(server, 'close');
+
+    await runScript('stubborn-process-exit', 'stubborn-process', {
+      PORT: String(port),
+    });
+    server.close();
+    await closing;
+
+    assert.deepStrictEqual(
+      events,
+      ['connected'],
+      'The nested process must not go on by itself'
+    );
+  });
 
   await it('does not give the reporter of a nested run to isolated files', async () => {
     const output = await runScript('later-isolated-run', 'reporter-name');

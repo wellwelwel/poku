@@ -1,4 +1,5 @@
 import type { Configs } from '../../../../../src/@types/poku.js';
+import { AsyncResource } from 'node:async_hooks';
 import { extname } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
@@ -19,16 +20,17 @@ import {
 
 const fixtures = 'test/__fixtures__/e2e/in-process-nested-run';
 const nested = `${fixtures}/nested`;
+const outside = new AsyncResource('outside');
 
 const cleaningPlugin = {
   teardown: () => announce('nested teardown'),
 };
 
+let hookCalls = 0;
+
 const failHook = (hook: string) => () => {
   throw new Error(`${hook} failure`);
 };
-
-let hookCalls = 0;
 
 const delay = async () => {
   await sleep(600);
@@ -182,19 +184,53 @@ const scenarios: Record<string, () => unknown> = {
 
       assert.strictEqual(code, 1, 'nested code');
     }),
+  'exiting-before-recovery': () =>
+    retry(2, async () => {
+      outside.runInAsyncScope(failTest);
+      await poku(`${nested}/exiting`, { isolation: 'none' });
+    }),
   missing: () => poku(`${nested}/missing`, { plugins: [cleaningPlugin] }),
-  'counting-clean-ups': async () => {
-    let cleanUps = 0;
+  'joining-plugin': async () => {
+    const cleanUps: string[] = [];
+
+    const createPlugin = (name: string) => ({
+      teardown: () => {
+        cleanUps.push(name);
+      },
+    });
+
+    await poku(`${nested}/passing`, {
+      plugins: [
+        createPlugin('first'),
+        {
+          discoverFiles: (_, { configs }) => {
+            configs.plugins?.push(createPlugin('joining'));
+
+            return [];
+          },
+        },
+      ],
+    });
+
+    assert.deepStrictEqual(cleanUps, ['first', 'joining'], 'clean-ups');
+  },
+  'repeated-plugin': async () => {
+    let openResources = 0;
 
     const plugin = {
+      setup: () => {
+        openResources++;
+      },
       teardown: () => {
-        cleanUps++;
+        openResources--;
       },
     };
 
-    await poku(`${nested}/passing`, { plugins: [plugin] });
+    await poku(`${nested}/passing`, {
+      plugins: [plugin, plugin, { setup: failHook('setup') }],
+    }).catch(() => {});
 
-    assert.strictEqual(cleanUps, 1, 'clean-ups');
+    assert.strictEqual(openResources, 0, 'open resources');
   },
   'failing-setup': () =>
     poku(`${nested}/passing`, {
@@ -214,6 +250,18 @@ const scenarios: Record<string, () => unknown> = {
       plugins: [
         { teardown: failHook('teardown') },
         cleaningPlugin,
+        { setup: failHook('setup') },
+      ],
+    }),
+  'slow-clean-up': () =>
+    poku(`${nested}/passing`, {
+      plugins: [
+        {
+          teardown: async () => {
+            await sleep(100);
+            announce('nested teardown');
+          },
+        },
         { setup: failHook('setup') },
       ],
     }),

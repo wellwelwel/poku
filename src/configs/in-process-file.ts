@@ -1,6 +1,7 @@
 import type { InProcessFile, OuterTests } from '../@types/in-process-file.js';
 import process from 'node:process';
 import { errorHoist } from './error-hoist.js';
+import { retries } from './retry.js';
 import { getSharedState } from './shared-state.js';
 
 export const inProcessFiles = getSharedState<InProcessFile[]>(
@@ -18,6 +19,7 @@ export const peekInProcessFile = (): InProcessFile | undefined => {
 
 export const peekOuterTests = (): OuterTests => ({
   depth: errorHoist.depth,
+  retries: retries.tracker,
   exceptionListeners: process.listeners('uncaughtException'),
   rejectionListeners: process.listeners('unhandledRejection'),
 });

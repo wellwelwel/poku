@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { basename, extname, resolve } from 'node:path';
 import process from 'node:process';
 import { setTimeout } from 'node:timers';
-import { exit, poku, sleep } from '../../../../src/modules/index.js';
+import { exit, poku, retry, sleep } from '../../../../src/modules/index.js';
 import { createReporter } from '../../../../src/modules/plugins.js';
 
 const fixtures = 'test/__fixtures__/e2e/in-process-nested-run';
@@ -48,6 +48,17 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     await run(['caller']);
 
     return run(['other/failing']);
+  },
+  'many-callers': async () => {
+    let warnings = 0;
+
+    process.on('warning', () => {
+      warnings++;
+    });
+    await retry(1, () => run(Array.from({ length: 12 }, () => 'caller')));
+    await sleep(0);
+
+    return warnings;
   },
   'path-forms': async () => {
     const extension = extname(import.meta.url);
@@ -93,7 +104,7 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     let exits = 0;
 
     const code = await run(['other/passing'], {
-      isolation: process.env.SCENARIO === 'none' ? 'none' : 'process',
+      isolation: process.env.SCENARIO,
       reporter: createReporter({
         onExit: () => {
           exits++;
