@@ -5,10 +5,9 @@ import { format } from './format.js';
 
 const eachCore = async (
   type: keyof Required<Pick<Configs, 'beforeEach' | 'afterEach'>>,
-  fileRelative: string
+  fileRelative: string,
+  configs = GLOBAL.configs
 ): Promise<boolean> => {
-  const { configs } = GLOBAL;
-
   if (typeof configs?.[type] !== 'function') return true;
 
   const cb = configs[type];
@@ -54,8 +53,8 @@ export const beforeEach = (fileRelative: string) => {
   return true;
 };
 
-export const afterEach = (fileRelative: string) => {
-  if (GLOBAL.configs.afterEach) return eachCore('afterEach', fileRelative);
+export const afterEach = (fileRelative: string, configs = GLOBAL.configs) => {
+  if (configs.afterEach) return eachCore('afterEach', fileRelative, configs);
 
   return true;
 };

@@ -1,6 +1,8 @@
+import type { InProcessFile } from '../@types/in-process-file.js';
 import type { ReporterPlugin } from '../@types/poku.js';
 import { relative } from 'node:path';
 import { exit } from 'node:process';
+import { isLeftBehind, peekRunOrigin } from '../configs/in-process-file.js';
 import { deepOptions, GLOBAL } from '../configs/poku.js';
 import { results } from '../configs/results.js';
 import { hasOnly } from '../parsers/get-arg.js';
@@ -15,7 +17,8 @@ if (hasOnly) deepOptions.push('--only');
 
 export const runTests = (
   files: string[],
-  runReporter?: ReturnType<ReporterPlugin>
+  runReporter?: ReturnType<ReporterPlugin>,
+  callingFile?: InProcessFile
 ): Promise<boolean> => {
   let allPassed = true;
   let activeTests = 0;
@@ -24,6 +27,10 @@ export const runTests = (
 
   const { configs } = GLOBAL;
   const showLogs = !configs.quiet;
+  const origin =
+    callingFile || configs.isolation === 'none'
+      ? peekRunOrigin(callingFile)
+      : undefined;
   const failFastError = `  ${format('ℹ').fail()} ${format('failFast').bold()} is enabled`;
   const totalFiles = files.length;
   const concurrency: number = (() => {
@@ -50,12 +57,15 @@ export const runTests = (
 
     activeTests++;
 
-    const testPassed = await runTestFile(filePath, runReporter);
+    const testPassed = await runTestFile(filePath, runReporter, origin);
 
-    if (testPassed) ++results.passed;
-    else {
+    allPassed &&= testPassed;
+
+    const isReported = !isLeftBehind(callingFile);
+
+    if (isReported && testPassed) ++results.passed;
+    else if (isReported) {
       ++results.failed;
-      allPassed = false;
 
       if (configs.failFast) {
         if (showLogs) {

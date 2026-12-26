@@ -1,8 +1,10 @@
 import type { StdioOptions } from 'node:child_process';
+import type { RunOrigin } from '../@types/in-process-file.js';
 import type { ReporterPlugin } from '../@types/poku.js';
 import { spawn } from 'node:child_process';
 import { relative } from 'node:path';
 import { hrtime } from 'node:process';
+import { isLeftBehind } from '../configs/in-process-file.js';
 import { deepOptions, GLOBAL } from '../configs/poku.js';
 import { runner } from '../parsers/get-runner.js';
 import { timeoutMessage } from '../parsers/output.js';
@@ -15,13 +17,16 @@ const STDIO_DEFAULT: StdioOptions = ['inherit', 'pipe', 'pipe'];
 
 export const runTestFile = async (
   path: string,
-  runReporter?: ReturnType<ReporterPlugin>
+  runReporter?: ReturnType<ReporterPlugin>,
+  origin?: RunOrigin
 ): Promise<boolean> => {
+  if (isLeftBehind(origin?.callingFile)) return false;
+
   const { configs } = GLOBAL;
 
   if (configs.isolation === 'none') {
     const { runTestInProcess } = await import('./run-test-in-process.js');
-    return runTestInProcess(path, runReporter);
+    return runTestInProcess(path, runReporter, origin);
   }
 
   const { cwd, reporter } = GLOBAL;
@@ -97,7 +102,7 @@ export const runTestFile = async (
 
       const result = timedOut ? false : code === 0;
 
-      if (showLogs)
+      if (showLogs && !isLeftBehind(origin?.callingFile))
         reportFileResult({
           reporter,
           file,
@@ -108,7 +113,7 @@ export const runTestFile = async (
           debug: configs.debug,
         });
 
-      if (!(await afterEach(file))) {
+      if (!(await afterEach(file, origin?.configs))) {
         resolve(false);
         return;
       }

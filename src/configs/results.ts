@@ -1,11 +1,13 @@
 import { getSharedState } from './shared-state.js';
 
-export const results = getSharedState('results', {
+export const createResults = () => ({
   passed: 0,
   failed: 0,
   skipped: 0,
   todo: 0,
 });
+
+export const results = getSharedState('results', createResults());
 
 export const errors = getSharedState<{ file: string; output?: string }[]>(
   'errors',
