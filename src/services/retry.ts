@@ -8,7 +8,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import process from 'node:process';
 import { findLatestRetry, findOpenScope, retries } from '../configs/retry.js';
 
-export const failReruns = ({ pendingReruns }: RetryTracker): void => {
+const failReruns = ({ pendingReruns }: RetryTracker): void => {
   if (pendingReruns.size === 0) return;
 
   pendingReruns.clear();

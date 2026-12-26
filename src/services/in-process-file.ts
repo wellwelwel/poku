@@ -1,90 +1,114 @@
-import type { Code } from '../@types/code.js';
-import type {
-  InProcessFile,
-  NestedRun,
-  NestedRuns,
-  OuterTests,
-} from '../@types/in-process-file.js';
-import type { ReporterPlugin, StartedPlugins } from '../@types/plugin.js';
+import type { InProcessFile, RunOrigin } from '../@types/in-process-file.js';
+import type { ReporterPlugin } from '../@types/plugin.js';
 import type { UncaughtErrorListener } from '../@types/uncaught-errors.js';
 import process from 'node:process';
+import { setTimeout } from 'node:timers';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { errorHoist } from '../configs/error-hoist.js';
-import {
-  inProcessFiles,
-  peekInProcessFile,
-} from '../configs/in-process-file.js';
+import { inProcessFiles } from '../configs/in-process-file.js';
+import { GLOBAL } from '../configs/poku.js';
+import { retries } from '../configs/retry.js';
 import { format } from './format.js';
-import { confirmIdleProcess } from './idle-process.js';
 import { isolateFileState, isolateRunState } from './in-process-state.js';
-import { ensureListener } from './process-listener.js';
-import { failReruns } from './retry.js';
-import { stopProcess } from './stop-process.js';
+import { failPendingReruns } from './retry.js';
 import { removeUncaughtErrorListener } from './uncaught-errors.js';
 
-const pendingMessage = `${format('● Pending: test file never ended').fail().bold()}`;
+const pendingMessage = format('● Pending: test file never ended').fail().bold();
 const callingFileReactionTime = 10;
-const refusedRunsLimit = 1000;
 
-const cleanUpPlugins = async (
-  startedPlugins: StartedPlugins
-): Promise<void> => {
-  for (const [plugin, context] of startedPlugins) {
-    try {
-      await plugin.teardown?.(context);
-    } catch {}
+let isIdle = false;
+let isWatchingProcessEnd = false;
+
+const closeNestedFiles = (file: InProcessFile): void => {
+  const nestedFiles = inProcessFiles.filter(
+    ({ origin }) => origin.callingFile === file
+  );
+
+  nestedFiles.forEach(closeInProcessFile);
+};
+
+export const closeInProcessFile = (file: InProcessFile): void => {
+  const index = inProcessFiles.indexOf(file);
+
+  if (index < 0) return;
+  if (file.nestedRuns > 0) closeNestedFiles(file);
+
+  const nextFile = inProcessFiles[index + 1];
+
+  if (nextFile) nextFile.restoreFileState = file.restoreFileState;
+
+  errorHoist.depth += file.origin.depth;
+  inProcessFiles.splice(index, 1);
+
+  file.restoreFileState();
+  file.restoreRunState?.();
+};
+
+const noteIdleProcess = (): void => {
+  isIdle = true;
+
+  setTimeout(() => {
+    isIdle = false;
+  }, 1).unref();
+};
+
+const endOpenFiles = (): void => {
+  const openFiles = [...inProcessFiles];
+  const lastFile = openFiles[openFiles.length - 1];
+
+  if (!lastFile) return;
+
+  const outputChunks = openFiles.flatMap((file) => file.outputChunks);
+
+  let { exitCode } = process;
+
+  for (const file of openFiles.reverse()) {
+    failPendingReruns();
+    exitCode ||= process.exitCode;
+    closeInProcessFile(file);
   }
+
+  if (isIdle) {
+    outputChunks.push(`${pendingMessage} › ${lastFile.name}\n`);
+    exitCode = 1;
+  }
+
+  if (!GLOBAL.configs.quiet) process.stdout.write(outputChunks.join(''));
+
+  process.exitCode = exitCode;
 };
 
-const openNestedRuns = (): NestedRuns => {
-  ensureListener('beforeExit', stopIdleFile);
+const watchProcessEnd = (): void => {
+  if (isWatchingProcessEnd) return;
 
-  return {
-    active: new Set(),
-    processes: new Set(),
-    onEnd: undefined,
-    restoreRunState: isolateRunState(),
-  };
+  isWatchingProcessEnd = true;
+
+  process.on('beforeExit', noteIdleProcess);
+  process.prependOnceListener('exit', endOpenFiles);
 };
 
-function startNestedRun(
-  this: InProcessFile,
-  run: NestedRun
-): ReturnType<NestedRun> {
-  this.nestedRuns ??= openNestedRuns();
+function startNestedRun(this: InProcessFile): void {
+  watchProcessEnd();
 
-  const { nestedRuns } = this;
+  this.restoreRunState ??= isolateRunState();
 
-  return new Promise((resolve, reject) => {
-    const startedPlugins: StartedPlugins = [];
-    const stopRun = () => resolve(1);
+  if (this.nestedRuns === 0) GLOBAL.reporter = this.reporter;
 
-    nestedRuns.active.add(stopRun);
-    run(startedPlugins)
-      .finally(async () => {
-        await cleanUpPlugins(startedPlugins);
-        nestedRuns.active.delete(stopRun);
-        nestedRuns.onEnd?.();
-      })
-      .then(resolve, reject);
-  });
+  this.nestedRuns++;
 }
 
-function refuseNestedRun(this: InProcessFile): Promise<Code> {
-  this.refusedRuns++;
-
-  return this.refusedRuns > refusedRunsLimit
-    ? new Promise(() => {})
-    : Promise.resolve(1);
+function endNestedRun(this: InProcessFile): void {
+  this.nestedRuns--;
+  this.onNestedRunEnd?.();
 }
 
 function restoreOuterListener(
   this: InProcessFile,
   listener: UncaughtErrorListener
 ): boolean {
-  const { outerTests } = this;
-  const hearsExceptions = outerTests.exceptionListeners.includes(listener);
-  const hearsRejections = outerTests.rejectionListeners.includes(listener);
+  const { exceptionListeners, rejectionListeners } = this.origin;
+  const hearsExceptions = exceptionListeners.includes(listener);
+  const hearsRejections = rejectionListeners.includes(listener);
 
   if (!hearsExceptions && !hearsRejections) return false;
 
@@ -96,105 +120,39 @@ function restoreOuterListener(
   return true;
 }
 
-function stop(this: InProcessFile, message: string): void {
-  this.stopMessage ??= message;
-  stopNestedRuns(this);
-  this.stopWaiting?.();
-}
-
 export const openInProcessFile = (
+  name: string,
   reporter: ReturnType<ReporterPlugin>,
-  callingFile: InProcessFile | undefined,
-  outerTests: OuterTests
+  origin: RunOrigin
 ): InProcessFile => {
+  if (retries.tracker) watchProcessEnd();
+
   const file: InProcessFile = {
+    name,
     reporter,
-    callingFile,
-    outerTests,
+    origin,
+    outputChunks: [],
     started: false,
-    nestedRuns: undefined,
-    nestedRunsStopped: false,
-    refusedRuns: 0,
-    stopMessage: undefined,
-    stopWaiting: undefined,
+    nestedRuns: 0,
+    onNestedRunEnd: undefined,
     restoreFileState: isolateFileState(),
+    restoreRunState: undefined,
     startNestedRun,
-    refuseNestedRun,
+    endNestedRun,
     restoreOuterListener,
-    stop,
   };
 
-  errorHoist.depth -= outerTests.depth;
+  errorHoist.depth -= origin.depth;
   inProcessFiles.push(file);
-
-  if (outerTests.retries) ensureListener('exit', failOuterRetries);
 
   return file;
 };
 
-const findNestedFiles = (file: InProcessFile): InProcessFile[] =>
-  inProcessFiles.filter(({ callingFile }) => callingFile === file);
-
-const stopNestedRuns = (file: InProcessFile): void => {
-  const { nestedRuns } = file;
-
-  file.nestedRunsStopped = true;
-
-  if (!nestedRuns?.active.size) return;
-
-  for (const nestedFile of findNestedFiles(file)) {
-    closeInProcessFile(nestedFile);
-    nestedFile.stopWaiting?.();
-  }
-  for (const nestedProcess of nestedRuns.processes) stopProcess(nestedProcess);
-  for (const stopRun of nestedRuns.active) stopRun();
-
-  nestedRuns.active.clear();
-  nestedRuns.onEnd?.();
-};
-
-export const waitForStop = (file: InProcessFile): Promise<void> =>
-  new Promise((resolve) => {
-    file.stopWaiting = resolve;
-  });
-
-export const waitForNestedRuns = async (
-  nestedRuns: NestedRuns
-): Promise<void> => {
-  while (nestedRuns.active.size > 0) {
+export const waitForNestedRuns = async (file: InProcessFile): Promise<void> => {
+  while (file.nestedRuns > 0) {
     await new Promise<void>((resolve) => {
-      nestedRuns.onEnd = resolve;
+      file.onNestedRunEnd = resolve;
     });
     await sleep(callingFileReactionTime);
   }
-};
-
-export const closeInProcessFile = (file: InProcessFile): void => {
-  const index = inProcessFiles.indexOf(file);
-
-  if (index < 0) return;
-
-  stopNestedRuns(file);
-
-  const nextFile = inProcessFiles[index + 1];
-
-  if (nextFile) nextFile.restoreFileState = file.restoreFileState;
-
-  errorHoist.depth += file.outerTests.depth;
-  inProcessFiles.splice(index, 1);
-
-  file.restoreFileState();
-  file.nestedRuns?.restoreRunState();
-};
-
-const stopIdleFile = (): void => {
-  const file = peekInProcessFile();
-
-  if (!file || (!file.callingFile && !file.nestedRuns?.active.size)) return;
-  if (confirmIdleProcess()) file.stop(pendingMessage);
-};
-
-const failOuterRetries = (): void => {
-  for (const { outerTests } of inProcessFiles)
-    if (outerTests.retries) failReruns(outerTests.retries);
 };

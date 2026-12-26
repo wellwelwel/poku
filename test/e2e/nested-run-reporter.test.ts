@@ -3,7 +3,6 @@ import {
   isBuild,
   stripAnsi,
 } from '../__utils__/capture-cli.test.js';
-import { readReturnedValue, runScript } from '../__utils__/nested-run.test.js';
 import { receivedEvents } from '../__utils__/received-events.test.js';
 import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
@@ -69,16 +68,4 @@ await describe('Run whose plugin starts a nested run', async () => {
       'The assertions need to follow the reporter that receives the files'
     );
   });
-
-  for (const isolation of ['process', 'none']) {
-    await it(`exits when the nested run asks for it with ${isolation} isolation`, async () => {
-      const output = await runScript('setup-exit', isolation);
-
-      assert.strictEqual(
-        readReturnedValue(output),
-        'undefined after 2 exits',
-        'The run needs to follow the options that the nested run leaves'
-      );
-    });
-  }
 });

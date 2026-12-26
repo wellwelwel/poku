@@ -1,7 +1,5 @@
-import type { ChildProcess } from 'node:child_process';
 import type { Configs } from '../../../../src/@types/poku.js';
-import { once } from 'node:events';
-import { basename, extname, resolve } from 'node:path';
+import { extname, resolve } from 'node:path';
 import process from 'node:process';
 import { setTimeout } from 'node:timers';
 import { exit, poku, retry, sleep } from '../../../../src/modules/index.js';
@@ -27,17 +25,13 @@ const runLater = (milliseconds: number, paths: string[], configs?: Configs) =>
     ],
   });
 
-const runUntilReady = (onProcess: (child: ChildProcess) => void) =>
-  run(['caller'], {
-    plugins: [
-      {
-        onTestProcess: (child) => {
-          child.stdout?.once('data', () => run(['missing']));
-          onProcess(child);
-        },
-      },
-    ],
-  });
+const runBesideTimeout = async (startRun: () => Promise<unknown>) => {
+  const firstRun = run(['caller'], { timeout: 500 });
+
+  await sleep(200);
+
+  return Promise.all([firstRun, startRun()]);
+};
 
 const runDiscovered = (path: string) =>
   run([], { plugins: [{ discoverFiles: () => [path] }] });
@@ -59,6 +53,24 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     await sleep(0);
 
     return warnings;
+  },
+  'outer-plugin': async () => {
+    const hooks: string[] = [];
+
+    await run(['caller'], {
+      plugins: [
+        {
+          setup: () => {
+            hooks.push('setup');
+          },
+          teardown: () => {
+            hooks.push('teardown');
+          },
+        },
+      ],
+    });
+
+    return hooks;
   },
   'path-forms': async () => {
     const extension = extname(import.meta.url);
@@ -100,30 +112,6 @@ const scenarios: Record<string, () => Promise<unknown>> = {
 
     return run(['other/titled'], { isolation: 'process' });
   },
-  'setup-exit': async () => {
-    let exits = 0;
-
-    const code = await run(['other/passing'], {
-      isolation: process.env.SCENARIO,
-      reporter: createReporter({
-        onExit: () => {
-          exits++;
-        },
-      }),
-      plugins: [
-        {
-          setup: async () => {
-            await poku(`${fixtures}/other/passing`, {
-              noExit: false,
-              plugins: [],
-            });
-          },
-        },
-      ],
-    });
-
-    return `${code} after ${exits} exits`;
-  },
   'start-time': async () => {
     let firstFile = 0;
     let runStart = 0;
@@ -141,24 +129,6 @@ const scenarios: Record<string, () => Promise<unknown>> = {
 
     return runStart <= firstFile;
   },
-  starts: async () => {
-    const starts: string[] = [];
-
-    await run(['caller'], {
-      timeout: 300,
-      reporter: createReporter({
-        onRunStart: () => {
-          starts.push('run');
-        },
-        onFileStart: ({ path }) => {
-          starts.push(basename(path.relative).split('.')[0]);
-        },
-      }),
-    });
-    await sleep(600);
-
-    return starts;
-  },
   timeout: () => run(['caller'], { timeout: 300 }),
   'run-after-timeout': async () => {
     await run(['caller'], {
@@ -171,53 +141,48 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       reporter: 'poku',
     });
   },
-  'stubborn-process': async () => {
-    const output: string[] = [];
-    let ending: Promise<unknown[]> | undefined;
+  'timeout-during-setup': async () => {
+    let runStarts = 0;
 
-    const readOutput = (data: unknown) => {
-      output.push(...(String(data).match(/ready|left behind/g) ?? []));
-    };
-
-    await runUntilReady((child) => {
-      ending = once(child, 'close');
-      child.stdout?.on('data', readOutput);
-      child.stderr?.on('data', readOutput);
-    });
-
-    const [, signal] = (await ending) ?? [];
-
-    return `${signal} after ${output}`;
-  },
-  'stubborn-process-exit': async () => {
-    await runUntilReady(() => {});
-    process.exit();
-  },
-  'timeout-between-runs': async () => {
-    const timeout = 300;
-    let end = 0;
-    let slowResults = 0;
-
-    await run(['caller'], {
-      timeout,
+    await run(['caller', 'other/lasting'], {
+      timeout: 500,
       reporter: createReporter({
-        onFileStart: () => {
-          end ||= Date.now() + timeout;
-        },
-        onFileResult: ({ path }) => {
-          if (path.relative.includes('slow')) slowResults++;
+        onRunStart: () => {
+          runStarts++;
         },
       }),
+    });
+
+    return runStarts;
+  },
+  'timeout-hooks': async () => {
+    let hookCalls = 0;
+
+    await run(['caller', 'other/lasting'], {
+      timeout: 500,
+      beforeEach: () => {
+        hookCalls++;
+      },
+    });
+
+    return hookCalls;
+  },
+  'timeout-duration': async () => {
+    let runDuration = 0;
+
+    await run(['caller'], {
+      timeout: 300,
       plugins: [
         {
-          teardown: async () => {
-            await sleep(end - Date.now() - 5);
+          teardown: async ({ timespan }) => {
+            await sleep(600);
+            runDuration = timespan.duration;
           },
         },
       ],
     });
 
-    return slowResults;
+    return runDuration < 600;
   },
   'overlapping-runs': () =>
     Promise.all([run(['nested/slow']), runLater(100, ['nested/slow'])]),
@@ -242,23 +207,30 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       },
     });
   },
-  'overlapping-caller': () =>
-    Promise.all([run(['caller']), runLater(100, ['other/failing-late'])]),
-  'overlapping-chain': async () => {
-    const callerRun = run(['caller'], { timeout: 300 });
-
-    await sleep(100);
-
-    const secondCode = await run(['nested/slow']);
-    const thirdCode = await run(['nested/slow']);
-
-    return [await callerRun, secondCode, thirdCode];
-  },
   'overlapping-timeout': () =>
     Promise.all([
       run(['caller'], { timeout: 1000 }),
       runLater(600, ['other/calling']),
     ]),
+  'beside-timeout': () =>
+    runBesideTimeout(() => run(['nested/slow'], { timeout: 0 })),
+  'beside-timeout-failing-last': () =>
+    runBesideTimeout(() => run(['other/failing-last'], { timeout: 0 })),
+  'beside-timeout-files': () =>
+    runBesideTimeout(() =>
+      run(['nested/slow', 'other/passing'], { timeout: 0 })
+    ),
+  'beside-timeout-hook': () =>
+    runBesideTimeout(() =>
+      run(['other/passing'], {
+        timeout: 0,
+        beforeEach: async () => {
+          await sleep(600);
+        },
+      })
+    ),
+  'beside-timeout-setup': () =>
+    runBesideTimeout(() => runLater(600, ['other/passing'], { timeout: 0 })),
 };
 
 console.log(`returned ${await scenarios[process.argv[2]]()}`);

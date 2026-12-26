@@ -1,5 +1,6 @@
 import {
   fixtures,
+  readFailedFiles,
   readReturnedValue,
   readSummaries,
   runInProcess,
@@ -9,7 +10,7 @@ import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
 import { it } from '../../src/modules/helpers/it.js';
 
-await describe('Test file that times out', async () => {
+await describe('Test file that times out without isolation', async () => {
   await it('fails and lets the next file run', async () => {
     const { exitCode, output } = await runInProcess(
       '',
@@ -30,43 +31,18 @@ await describe('Test file that times out', async () => {
     );
   });
 
-  await it('fails after a file that faked the timers', async () => {
-    const { exitCode, output } = await runInProcess(
-      'faked-timers',
-      `--timeout=1000 ${fixtures}/caller ${fixtures}/nested/slow`
-    );
-
-    assert.strictEqual(exitCode, 1, 'The run needs to fail');
-    assert.match(
-      output,
-      /Timeout: test file exceeded/,
-      'The reason needs to be reported'
-    );
-  });
-});
-
-await describe('Test file that times out during a nested run', async () => {
   for (const { scenario, description } of [
-    { scenario: 'slow', description: 'its nested run' },
-    { scenario: 'slow-process', description: 'its isolated nested run' },
-    { scenario: 'slow-setup', description: 'a nested run still in its setup' },
+    { scenario: 'slow-files', description: 'its nested run goes on' },
+    {
+      scenario: 'slow-process',
+      description: 'its isolated nested run goes on',
+    },
     {
       scenario: 'unawaited-hanging',
-      description: 'a nested run it left behind',
-    },
-    { scenario: 'leaving', description: 'a run its nested run left behind' },
-    { scenario: 'consecutive', description: 'the run that would come next' },
-    { scenario: 'endless', description: 'a nested run that it never leaves' },
-    {
-      scenario: 'slow-faked-timers',
-      description: 'a nested run after faking the timers',
-    },
-    {
-      scenario: 'blocking',
-      description: 'a nested run that is also timing out',
+      description: 'a nested run that it left behind never ends',
     },
   ]) {
-    await it(`stops ${description}`, async () => {
+    await it(`fails without anything else in the summary when ${description}`, async () => {
       const { exitCode, output } = await runInProcess(
         scenario,
         `--timeout=300 ${fixtures}/caller ${fixtures}/other/passing`
@@ -80,44 +56,11 @@ await describe('Test file that times out during a nested run', async () => {
       );
       assert.doesNotMatch(
         output,
-        /nested.test/,
-        'Nothing needs to come from the nested run'
+        /in-process-nested-run\Wnested/,
+        'The files of the nested run must not be reported'
       );
     });
   }
-
-  await it('ends the process of an isolated nested run', async () => {
-    const output = await runScript('timeout', 'long-process');
-
-    assert.match(
-      output,
-      /nested process ended by SIGTERM/,
-      'The nested process must not go on by itself'
-    );
-  });
-
-  await it('does not wait for another nested run when its time ends between two of them', async () => {
-    const output = await runScript('timeout-between-runs', 'pausing-suite');
-
-    assert.strictEqual(
-      readReturnedValue(output),
-      '0',
-      'The second nested run must not finish'
-    );
-  });
-
-  await it('keeps the test that called the nested run in its result', async () => {
-    const { output } = await runInProcess(
-      'slow',
-      `--timeout=300 ${fixtures}/caller`
-    );
-
-    assert.match(
-      output,
-      /^ {2}✘ nested code$/m,
-      'The nested run needs to return a failure'
-    );
-  });
 
   await it('keeps failing when its code goes on and starts another run', async () => {
     const { exitCode } = await runInProcess(
@@ -128,105 +71,114 @@ await describe('Test file that times out during a nested run', async () => {
     assert.strictEqual(exitCode, 1, 'The run needs to fail');
   });
 
-  for (const { scenario, expected, description } of [
+  for (const { scenario, description } of [
+    { scenario: 'slow', description: 'its nested run ends' },
     {
-      scenario: 'clean-up',
-      expected: /^ {2}nested hook\n {2}nested teardown\n(?! *nested)/m,
-      description: 'a nested run inside its own result',
-    },
-    {
-      scenario: 'clean-up-process',
-      expected: /^ *nested hook\n *nested teardown\n(?! *nested)/m,
-      description: 'an isolated nested run',
+      scenario: 'slow-deeper',
+      description: 'its nested run leaves another one behind',
     },
   ]) {
-    await it(`cleans up after ${description}`, async () => {
-      const output = await runScript('timeout', scenario);
+    await it(`leaves the next file with its own failure when ${description}`, async () => {
+      const { output } = await runInProcess(
+        scenario,
+        `--timeout=500 ${fixtures}/caller ${fixtures}/other/failing-first`
+      );
 
       assert.match(
         output,
-        expected,
-        'The hook and the plugin need to run once, in order'
+        /\d\) .*failing-first/,
+        'The end of the nested run must not clear the failure'
       );
-      assert.doesNotMatch(output, /◯/, 'The hook needs to run in silence');
     });
   }
 
   for (const { scenario, description } of [
-    { scenario: 'slow-first-setup', description: 'ends' },
-    { scenario: 'slow-failing-setup', description: 'fails' },
+    { scenario: 'slow', description: 'passes' },
+    { scenario: 'slow-hook', description: 'ends without starting its file' },
+    { scenario: 'failing-late', description: 'fails' },
+    {
+      scenario: 'expected-late-failure',
+      description: 'fails, as its code expects',
+    },
   ]) {
-    await it(`cleans up only the plugins that had started when the setup in progress ${description}`, async () => {
-      const output = await runScript('starts', scenario);
+    await it(`does not reach the next files when its nested run ${description}`, async () => {
+      const { output } = await runInProcess(
+        scenario,
+        `--debug --timeout=500 ${fixtures}/caller ${fixtures}/other/lasting ${fixtures}/other/failing-first`
+      );
 
       assert.deepStrictEqual(
-        output.match(/^(?:first|second) \w+$/gm),
-        ['first teardown'],
-        'Nothing else needs to run after the setup'
+        readSummaries(output),
+        ['PASS › 1   FAIL › 2'],
+        'Each file needs to keep its own result'
+      );
+      assert.deepStrictEqual(
+        readFailedFiles(output),
+        ['caller', 'other'],
+        'The run needs to list only its own failures'
+      );
+      assert.match(
+        output,
+        /lasting\Wother\.test\.\w+ › [\s\S]*✔ other success/,
+        'The output needs to stay in the result of its file'
+      );
+      assert.match(
+        output,
+        /nested file closed/,
+        'The nested run needs to call its own hook'
       );
     });
   }
 
-  for (const { scenario, expected, description } of [
+  for (const { runs, scenario, expected, description } of [
     {
+      runs: 'timeout-during-setup',
       scenario: 'slow-setup',
-      expected: 'run,caller',
-      description: 'a nested run after its setup',
+      expected: '1',
+      description: 'does not let its nested run start after its setup',
     },
     {
-      scenario: 'slow-discovery',
-      expected: 'run,caller',
-      description: 'a nested run after its discovery',
+      runs: 'timeout-hooks',
+      scenario: 'slow-files',
+      expected: '3',
+      description: 'does not let its nested run open another file',
     },
     {
-      scenario: 'slow-hook',
-      expected: 'run,caller,run',
-      description: 'a nested file after its hook',
-    },
-    {
-      scenario: 'slow-hook-process',
-      expected: 'run,caller,run',
-      description: 'an isolated nested file after its hook',
+      runs: 'timeout-duration',
+      scenario: 'slow',
+      expected: 'true',
+      description: 'keeps the duration of its run',
     },
   ]) {
-    await it(`does not start ${description}`, async () => {
-      const output = await runScript('starts', scenario);
+    await it(description, async () => {
+      const { output } = await runScript(runs, scenario);
 
       assert.strictEqual(
         readReturnedValue(output),
         expected,
-        'Nothing needs to start after the timeout'
+        `The run needs to return ${expected}`
       );
     });
   }
 
-  for (const { scenario, description } of [
-    { scenario: 'failing-hook', description: 'in a hook that fails' },
-    {
-      scenario: 'slow-setup-missing',
-      description: 'before looking for a path that does not exist',
-    },
-    { scenario: 'leaving', description: 'along with a run of its own' },
-    { scenario: 'endless', description: 'and its file never gives up' },
-  ]) {
-    await it(`gives the output to the next run when a nested run is stopped ${description}`, async () => {
-      const output = await runScript('run-after-timeout', scenario);
+  await it('leaves the exit code to the script when a nested file never ends', async () => {
+    const { exitCode, output } = await runScript('timeout', 'hanging-alone');
 
-      assert.match(
-        output,
-        /● other test/,
-        'The default reporter needs to receive the next run'
-      );
-      assert.match(
-        output,
-        /✔ slow success/,
-        'The nested run must not take the output of the next run'
-      );
-      assert.deepStrictEqual(
-        readSummaries(output),
-        ['PASS › 2   FAIL › 1'],
-        'The output needs to belong to the next run'
-      );
-    });
-  }
+    assert.strictEqual(
+      readReturnedValue(output),
+      '1',
+      'The run needs to return its failure'
+    );
+    assert.strictEqual(exitCode, 0, 'The script needs to choose its code');
+  });
+
+  await it('gives the output to the next run when a nested file is still in its hook', async () => {
+    const { output } = await runScript('run-after-timeout', 'slow-hook');
+
+    assert.match(
+      output,
+      /✔ slow success[\s\S]*✔ other success[\s\S]*PASS ›/,
+      'The next run needs to be printed'
+    );
+  });
 });

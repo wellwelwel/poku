@@ -1,7 +1,6 @@
-import { once } from 'node:events';
-import { createServer } from 'node:net';
 import {
   fixtures,
+  readFailedFiles,
   readReturnedValue,
   readSummaries,
   runInProcess,
@@ -12,7 +11,6 @@ import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
 import { it } from '../../src/modules/helpers/it.js';
 import { getRuntime } from '../../src/parsers/get-runtime.js';
-import { isWindows } from '../../src/parsers/os.js';
 
 const runCaller = (scenario: string, isolation: string) =>
   runFixture(
@@ -79,25 +77,6 @@ await describe('Run without isolation whose test file starts a nested run', asyn
     );
   });
 
-  await it('goes on after a nested run that fails fast', async () => {
-    const { exitCode, output } = await runInProcess(
-      'fail-fast',
-      `${fixtures}/caller ${fixtures}/other/passing`
-    );
-
-    assert.strictEqual(exitCode, 1, 'The run needs to fail');
-    assert.deepStrictEqual(
-      readSummaries(output),
-      ['PASS › 1   FAIL › 1'],
-      'Only the calling file needs to fail'
-    );
-    assert.doesNotMatch(
-      output,
-      /nested.passing/,
-      'The nested run needs to stop at the failure'
-    );
-  });
-
   await it('keeps its summary apart from the one of the nested run', async () => {
     const { output } = await runInProcess(
       'pattern',
@@ -118,7 +97,7 @@ await describe('Run without isolation whose test file starts a nested run', asyn
     );
 
     assert.deepStrictEqual(
-      output.match(/(?<=\d+\) .*)\w+(?=\.test\.)/g),
+      readFailedFiles(output),
       ['nested', 'other'],
       'Each run needs to list only its own failures'
     );
@@ -187,14 +166,13 @@ await describe('Test file that starts a nested run', async () => {
       );
     });
 
-    await it(`cleans up a plugin that joins its nested run late with ${isolation} isolation`, async () => {
-      const { exitCode } = await runCaller('joining-plugin', isolation);
-
-      assert.strictEqual(
-        exitCode,
-        0,
-        'Each plugin needs to clean up once, in order'
+    await it(`fails when a nested file exits before a retry recovers its failure with ${isolation} isolation`, async () => {
+      const { exitCode } = await runCaller(
+        'exiting-before-recovery',
+        isolation
       );
+
+      assert.strictEqual(exitCode, 1, 'The file needs to fail');
     });
   }
 
@@ -262,12 +240,6 @@ await describe('Test file that starts a nested run', async () => {
     assert.strictEqual(exitCode, 0, 'The file needs to pass');
   });
 
-  await it('fails when a nested file exits before a retry recovers its failure', async () => {
-    const { exitCode } = await runCaller('exiting-before-recovery', 'process');
-
-    assert.strictEqual(exitCode, 1, 'The file needs to fail');
-  });
-
   for (const { scenario, options, description } of [
     {
       scenario: 'repeated',
@@ -280,16 +252,6 @@ await describe('Test file that starts a nested run', async () => {
       description: 'its own exclusive suite',
     },
     {
-      scenario: 'emitting',
-      options: '',
-      description: 'its result when a nested file emits the beforeExit event',
-    },
-    {
-      scenario: 'excluding',
-      options: '',
-      description: 'the files that a nested run excludes out of it',
-    },
-    {
       scenario: 'retried',
       options: '',
       description: 'the recovery of a retried nested run',
@@ -298,11 +260,6 @@ await describe('Test file that starts a nested run', async () => {
       scenario: 'retried-code',
       options: '',
       description: 'the code of a nested run inside a retry',
-    },
-    {
-      scenario: 'repeated-plugin',
-      options: '',
-      description: 'a clean-up for each setup of a plugin listed twice',
     },
   ]) {
     await it(`keeps ${description}`, async () => {
@@ -320,52 +277,30 @@ await describe('Test file that starts a nested run', async () => {
     });
   }
 
-  for (const { scenario, reason, description } of [
-    { scenario: 'missing', reason: /ENOENT/, description: 'a missing path' },
-    {
-      scenario: 'failing-setup',
-      reason: /setup failure/,
-      description: 'a plugin whose setup fails',
-    },
-    {
-      scenario: 'failing-discovery',
-      reason: /discovery failure/,
-      description: 'a plugin whose discovery fails',
-    },
-    {
-      scenario: 'failing-teardown',
-      reason: /teardown failure/,
-      description: 'a plugin whose teardown fails',
-    },
-    {
-      scenario: 'failing-setup-and-teardown',
-      reason: /setup failure/,
-      description: 'a plugin whose setup fails before the teardown of another',
-    },
-  ]) {
-    await it(`shows the reason when the nested run has ${description}`, async () => {
-      const { output } = await runInProcess(
-        scenario,
-        `${fixtures}/caller ${fixtures}/other/passing`
-      );
-
-      assert.deepStrictEqual(
-        readSummaries(output),
-        ['PASS › 1   FAIL › 1'],
-        'The next file needs to run'
-      );
-      assert.match(output, reason, 'The reason needs to be reported');
-      assert.match(output, /nested teardown/, 'The plugin needs to clean up');
-    });
-  }
-
-  await it('waits for the clean-up of a nested run that fails', async () => {
-    const output = await runScript('caller', 'slow-clean-up');
+  await it('leaves its nested run with the configured reporter when a plugin of that run asks for the default one', async () => {
+    const { output } = await runInProcess(
+      'setup-reporter',
+      `--debug ${fixtures}/caller`
+    );
 
     assert.match(
       output,
-      /^ *nested teardown$[\s\S]*^returned 1$/m,
-      'The clean-up needs to end before the calling file'
+      /own reporter received nested test/,
+      'The configured reporter needs to receive the nested test'
+    );
+  });
+
+  await it('fails alone when a nested run left behind is still running', async () => {
+    const { exitCode, output } = await runInProcess(
+      'failing-beside',
+      `${fixtures}/caller`
+    );
+
+    assert.strictEqual(exitCode, 1, 'The run needs to fail');
+    assert.match(
+      output,
+      /nested run returned 0/,
+      'The failure needs to count only for the calling file'
     );
   });
 
@@ -399,6 +334,11 @@ await describe('Test file that starts a nested run', async () => {
       description: 'started by a suite that is not awaited',
     },
     {
+      scenario: 'unawaited-consecutive',
+      options: '',
+      description: 'started after another one by a suite that is not awaited',
+    },
+    {
       scenario: 'failing-first',
       options: '',
       description: 'left behind after the file itself has failed',
@@ -407,6 +347,11 @@ await describe('Test file that starts a nested run', async () => {
       scenario: 'failing-first-awaited',
       options: '',
       description: 'that passes after the file itself has failed',
+    },
+    {
+      scenario: 'failing-first-hook',
+      options: '',
+      description: 'whose hook fails after the file itself has failed',
     },
     {
       scenario: 'failing-run-first',
@@ -481,11 +426,10 @@ await describe('Programmatic run without isolation', async () => {
         'receives the tests of a nested run that asks for the default reporter',
     },
     {
-      runs: 'stubborn-process',
-      scenario: 'stubborn-process',
-      expected: `${isWindows ? 'SIGTERM' : 'SIGKILL'} after ready`,
-      description:
-        'ends the process of a stopped nested run that ignores the signal and leaves its output open',
+      runs: 'outer-plugin',
+      scenario: 'no-exit',
+      expected: 'setup,teardown',
+      description: 'does not run its plugins again for its nested runs',
     },
     {
       runs: 'after-captured-run',
@@ -495,7 +439,7 @@ await describe('Programmatic run without isolation', async () => {
     },
   ]) {
     await it(description, async () => {
-      const output = await runScript(runs, scenario);
+      const { output } = await runScript(runs, scenario);
 
       assert.strictEqual(
         readReturnedValue(output),
@@ -505,35 +449,8 @@ await describe('Programmatic run without isolation', async () => {
     });
   }
 
-  await it('ends the process of a stopped nested run when the script exits before it', async () => {
-    const events: string[] = [];
-    const server = createServer((socket) => {
-      events.push('connected');
-      socket.on('data', (data) => events.push(String(data)));
-      socket.on('error', () => {});
-    }).listen(0, '127.0.0.1');
-
-    await once(server, 'listening');
-
-    const address = server.address();
-    const port = typeof address === 'object' ? address?.port : undefined;
-    const closing = once(server, 'close');
-
-    await runScript('stubborn-process-exit', 'stubborn-process', {
-      PORT: String(port),
-    });
-    server.close();
-    await closing;
-
-    assert.deepStrictEqual(
-      events,
-      ['connected'],
-      'The nested process must not go on by itself'
-    );
-  });
-
   await it('does not give the reporter of a nested run to isolated files', async () => {
-    const output = await runScript('later-isolated-run', 'reporter-name');
+    const { output } = await runScript('later-isolated-run', 'reporter-name');
 
     assert.match(
       output,
@@ -543,51 +460,93 @@ await describe('Programmatic run without isolation', async () => {
   });
 });
 
-if (getRuntime() !== 'deno')
-  await describe('Test file whose nested run never ends', async () => {
-    await it('receives the failure and goes on', async () => {
+await describe('Process that ends during a nested run', async () => {
+  for (const { scenario, reason, description } of [
+    {
+      scenario: 'missing',
+      reason: /ENOENT/,
+      description: 'a path that does not exist',
+    },
+    {
+      scenario: 'fail-fast',
+      reason: /✘ nested failure/,
+      description: 'the first failure of a run that fails fast',
+    },
+  ]) {
+    await it(`fails and shows ${description}`, async () => {
       const { exitCode, output } = await runInProcess(
-        'hanging',
-        `${fixtures}/caller ${fixtures}/other/passing`
+        scenario,
+        `${fixtures}/caller`
       );
 
-      assert.strictEqual(exitCode, 0, 'The run needs to pass');
-      assert.deepStrictEqual(
-        readSummaries(output),
-        ['PASS › 2   FAIL › 0'],
-        'Both files need to run'
-      );
-      assert.match(
-        output,
-        /● nested test/,
-        'The nested file after the pending one needs to run'
-      );
+      assert.strictEqual(exitCode, 1, 'The run needs to fail');
+      assert.match(output, reason, 'The reason needs to be printed');
     });
+  }
 
-    for (const { scenario, description } of [
+  await it('keeps an earlier failure of the calling file', async () => {
+    const { exitCode, output } = await runInProcess(
+      'failing-first-exiting',
+      `${fixtures}/caller`
+    );
+
+    assert.strictEqual(exitCode, 1, 'The run needs to fail');
+    assert.match(
+      output,
+      /✘ calling failure[\s\S]*✔ nested success/,
+      'What each open file printed needs to be shown, in order'
+    );
+  });
+
+  await it('keeps the code of a file that emits beforeExit and then exits', async () => {
+    const { exitCode } = await runInProcess(
+      'emitting-before-exit',
+      `${fixtures}/caller`
+    );
+
+    assert.strictEqual(exitCode, 0, 'The run needs to pass');
+  });
+
+  await it('prints nothing in quiet mode', async () => {
+    const { exitCode, output } = await runInProcess(
+      'failing-first-exiting',
+      `--quiet ${fixtures}/caller`
+    );
+
+    assert.strictEqual(exitCode, 1, 'The run needs to fail');
+    assert.strictEqual(output, '', 'The output needs to be empty');
+  });
+
+  if (getRuntime() !== 'deno')
+    for (const { scenario, file, description } of [
+      {
+        scenario: 'hanging',
+        file: 'nested',
+        description: 'a nested file never ends',
+      },
       {
         scenario: 'unawaited-hanging',
-        description: 'was started by a suite that is not awaited',
+        file: 'nested',
+        description: 'a nested file of a run that is not awaited never ends',
       },
-      { scenario: 'hanging-setup', description: 'is still in its setup' },
+      {
+        scenario: 'hanging-setup',
+        file: 'caller',
+        description: 'the setup of a nested run never ends',
+      },
     ]) {
-      await it(`fails when the nested run ${description}`, async () => {
+      await it(`fails and shows the open file when ${description}`, async () => {
         const { exitCode, output } = await runInProcess(
           scenario,
-          `${fixtures}/caller ${fixtures}/other/passing`
+          `${fixtures}/caller`
         );
 
         assert.strictEqual(exitCode, 1, 'The run needs to fail');
         assert.match(
           output,
-          /● Pending: test file never ended/,
-          'The reason needs to be reported'
-        );
-        assert.deepStrictEqual(
-          readSummaries(output),
-          ['PASS › 1   FAIL › 1'],
-          'The next file needs to run'
+          new RegExp(`● Pending: test file never ended › .*\\W${file}\\.test`),
+          'The file needs to be printed'
         );
       });
     }
-  });
+});

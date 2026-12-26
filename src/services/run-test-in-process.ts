@@ -1,24 +1,21 @@
-import type { InProcessFile, OuterTests } from '../@types/in-process-file.js';
+import type { RunOrigin } from '../@types/in-process-file.js';
 import type { ReporterPlugin } from '../@types/poku.js';
 import { AssertionError } from 'node:assert';
 import { Buffer } from 'node:buffer';
 import { createRequire } from 'node:module';
 import { relative } from 'node:path';
 import process from 'node:process';
-import { clearTimeout, setTimeout } from 'node:timers';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { outsideCaptures } from '../configs/assertion-capture.js';
-import { peekOuterTests } from '../configs/in-process-file.js';
+import { isLeftBehind, peekRunOrigin } from '../configs/in-process-file.js';
 import { loadedFiles } from '../configs/loaded-files.js';
 import { GLOBAL } from '../configs/poku.js';
 import { timeoutMessage } from '../parsers/output.js';
-import { afterEach, beforeEach, finishStoppedFile } from './each.js';
+import { afterEach, beforeEach } from './each.js';
 import {
   closeInProcessFile,
   openInProcessFile,
   waitForNestedRuns,
-  waitForStop,
 } from './in-process-file.js';
 import { failPendingReruns } from './retry.js';
 import { reportFileResult } from './run-test-common.js';
@@ -50,38 +47,43 @@ const mockProcess = (outputChunks: string[]) => {
     outputChunks.push(
       typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString()
     );
-
     const onFlushed =
       typeof encodingOrCallback === 'function' ? encodingOrCallback : callback;
-
     if (onFlushed) process.nextTick(onFlushed);
-
     return true;
   };
-
   process.stdout.write = captureChunk;
   process.stderr.write = captureChunk;
 };
 
+const withinLimit = (
+  promise: Promise<unknown>,
+  timeLimit: Promise<never> | undefined
+): Promise<unknown> =>
+  timeLimit ? Promise.race([promise, timeLimit]) : promise;
+
 export const runTestInProcess = async (
   path: string,
   runReporter: ReturnType<ReporterPlugin> = GLOBAL.reporter,
-  callingFile?: InProcessFile,
-  outerTests: OuterTests = peekOuterTests()
+  origin: RunOrigin = peekRunOrigin()
 ): Promise<boolean> => {
-  const inProcessFile = openInProcessFile(runReporter, callingFile, outerTests);
   const { cwd, configs, reporter } = GLOBAL;
+  const { callingFile } = origin;
   const file = relative(cwd, path);
-  const showLogs = !configs.quiet;
-  const outputChunks: string[] = [];
+  const inProcessFile = openInProcessFile(file, runReporter, origin);
   const start = process.hrtime();
+  const canStart = await beforeEach(file);
 
-  if (!(await beforeEach(file))) {
+  if (!canStart || isLeftBehind(callingFile)) {
     closeInProcessFile(inProcessFile);
+
+    if (canStart) await afterEach(file, configs);
+
     return false;
   }
 
-  if (callingFile?.nestedRunsStopped) return finishStoppedFile(file, configs);
+  const { outputChunks } = inProcessFile;
+  const showLogs = !configs.quiet;
 
   mockProcess(outputChunks);
   reporter.onFileStart({
@@ -93,25 +95,37 @@ export const runTestInProcess = async (
 
   inProcessFile.started = true;
 
-  const { timeout } = configs;
-
+  let timedOut = false;
   let killTimer: ReturnType<typeof setTimeout> | undefined;
+  let timeLimit: Promise<never> | undefined;
   let result = true;
 
   try {
     const testPromise = outsideCaptures(() => loadFile(path));
 
-    if (timeout)
-      killTimer = setTimeout(
-        () => inProcessFile.stop(timeoutMessage(timeout)),
-        timeout
-      );
+    if (configs.timeout) {
+      timeLimit = new Promise((_, reject) => {
+        killTimer = setTimeout(() => {
+          timedOut = true;
+          reject(
+            new Error(`Timeout: test file exceeded ${configs.timeout}ms limit`)
+          );
+        }, configs.timeout);
+      });
+    }
 
-    if (timeout || callingFile)
-      await Promise.race([testPromise, waitForStop(inProcessFile)]);
-    else await testPromise;
+    await withinLimit(testPromise, timeLimit);
+
+    if (inProcessFile.nestedRuns > 0 && !isLeftBehind(callingFile)) {
+      if (process.exitCode) result = false;
+
+      process.exitCode = 0;
+
+      await withinLimit(waitForNestedRuns(inProcessFile), timeLimit);
+    }
   } catch (error) {
-    if (!(error instanceof AssertionError)) {
+    if (timedOut) outputChunks.push(timeoutMessage(configs.timeout!));
+    else if (!(error instanceof AssertionError)) {
       const formatted =
         error instanceof Error ? (error.stack ?? error.message) : String(error);
       outputChunks.push(`${formatted}\n`);
@@ -120,32 +134,17 @@ export const runTestInProcess = async (
     result = false;
   }
 
-  if (inProcessFile.nestedRuns?.active.size) {
-    if (process.exitCode) result = false;
+  const isReported = !isLeftBehind(callingFile);
 
-    process.exitCode = 0;
-
-    await waitForNestedRuns(inProcessFile.nestedRuns);
-  }
-
-  if (killTimer) clearTimeout(killTimer);
-  if (inProcessFile.nestedRunsStopped) await sleep(0);
-  if (callingFile?.nestedRunsStopped) return finishStoppedFile(file, configs);
-
-  if (inProcessFile.stopMessage) {
-    outputChunks.push(inProcessFile.stopMessage);
-    result = false;
-  }
-
-  failPendingReruns();
-
+  if (isReported) failPendingReruns();
   if (process.exitCode) result = false;
+  if (killTimer) clearTimeout(killTimer);
 
   closeInProcessFile(inProcessFile);
 
   const end = process.hrtime(start);
 
-  if (showLogs)
+  if (showLogs && isReported)
     reportFileResult({
       reporter,
       file,
@@ -156,7 +155,7 @@ export const runTestInProcess = async (
       debug: configs.debug,
     });
 
-  if (!(await afterEach(file))) return false;
+  if (!(await afterEach(file, configs))) return false;
 
   return result;
 };

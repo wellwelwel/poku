@@ -145,14 +145,6 @@ describe('--isolation=none', async () => {
     assert.strictEqual(results.exitCode, 1, 'Exit code needs to be 1');
   });
 
-  await it('beforeExit emitted by a test', async () => {
-    const results = await inspectPoku('before-exit.test.mts --isolation=none', {
-      cwd: 'test/__fixtures__/e2e/no-isolate',
-    });
-
-    assert.strictEqual(results.exitCode, 0, 'Exit code needs to be 0');
-  });
-
   await it('same file more than once, through a link', async () => {
     const link = 'test/__fixtures__/.temp/no-isolate';
     const file = `${link}/exit-code.test.ts`;

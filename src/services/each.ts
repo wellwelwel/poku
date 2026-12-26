@@ -53,17 +53,8 @@ export const beforeEach = (fileRelative: string) => {
   return true;
 };
 
-export const afterEach = (fileRelative: string) => {
-  if (GLOBAL.configs.afterEach) return eachCore('afterEach', fileRelative);
+export const afterEach = (fileRelative: string, configs = GLOBAL.configs) => {
+  if (configs.afterEach) return eachCore('afterEach', fileRelative, configs);
 
   return true;
-};
-
-export const finishStoppedFile = async (
-  fileRelative: string,
-  configs: Configs
-): Promise<boolean> => {
-  await eachCore('afterEach', fileRelative, { ...configs, quiet: true });
-
-  return false;
 };

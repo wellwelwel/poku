@@ -52,6 +52,7 @@ export const isolateRunState = (): (() => void) => {
     exclude: undefined,
     failFast: undefined,
     noExit: undefined,
+    plugins: undefined,
   };
   Object.assign(results, createResults());
 

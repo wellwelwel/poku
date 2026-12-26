@@ -16,26 +16,44 @@ await describe('Programmatic runs that overlap without isolation', async () => {
       description: 'fail alone',
     },
     {
-      runs: 'overlapping-caller',
-      scenario: 'pausing',
-      expected: '0,1',
-      description: 'return their own codes during a nested run',
-    },
-    {
       runs: 'overlapping-timeout',
       scenario: 'hanging-alone',
       expected: '1,0',
       description: 'time out alone',
     },
     {
-      runs: 'overlapping-chain',
-      scenario: 'slow',
-      expected: '1,1,1',
-      description: 'fail when they are taken for runs of a file that times out',
+      runs: 'beside-timeout',
+      scenario: 'hanging-alone',
+      expected: '1,0',
+      description: 'pass after a file around them has timed out',
+    },
+    {
+      runs: 'beside-timeout-failing-last',
+      scenario: 'hanging-alone',
+      expected: '1,1',
+      description: 'fail after a file around them has timed out',
+    },
+    {
+      runs: 'beside-timeout-files',
+      scenario: 'hanging-alone',
+      expected: '1,1',
+      description: 'do not pass without running every file',
+    },
+    {
+      runs: 'beside-timeout-hook',
+      scenario: 'hanging-alone',
+      expected: '1,1',
+      description: 'do not pass when a file ends in its hook',
+    },
+    {
+      runs: 'beside-timeout-setup',
+      scenario: 'hanging-alone',
+      expected: '1,1',
+      description: 'do not pass when their setup is too slow to run any file',
     },
   ]) {
     await it(description, async () => {
-      const output = await runScript(runs, scenario);
+      const { output } = await runScript(runs, scenario);
 
       assert.strictEqual(
         readReturnedValue(output),
@@ -53,7 +71,7 @@ await describe('Programmatic runs that overlap without isolation', async () => {
     },
   ]) {
     await it(`give the output back when ${description}`, async () => {
-      const output = await runScript(runs, '');
+      const { output } = await runScript(runs, '');
 
       assert.deepStrictEqual(
         readSummaries(output),

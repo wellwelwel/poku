@@ -33,8 +33,6 @@ export type PokuPlugin = {
   ) => string[] | Promise<string[]>;
 };
 
-export type StartedPlugins = [PokuPlugin, PluginContext][];
-
 export type Results = {
   code: number;
   timespan: Timespan;
