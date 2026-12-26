@@ -1,6 +1,5 @@
 import type { ProcessEventMap } from 'node:process';
 import type { ReporterPlugin } from './plugin.js';
-import type { Configs } from './poku.js';
 import type { UncaughtErrorListener } from './uncaught-errors.js';
 
 type ProcessListener<Event extends keyof ProcessEventMap> = (
@@ -9,7 +8,6 @@ type ProcessListener<Event extends keyof ProcessEventMap> = (
 
 export type RunOrigin = {
   callingFile: InProcessFile | undefined;
-  configs: Configs;
   depth: number;
   exceptionListeners: ProcessListener<'uncaughtException'>[];
   rejectionListeners: ProcessListener<'unhandledRejection'>[];
@@ -21,10 +19,12 @@ export type InProcessFile = {
   origin: RunOrigin;
   outputChunks: string[];
   started: boolean;
+  failed: boolean;
   nestedRuns: number;
   onNestedRunEnd: (() => void) | undefined;
   restoreFileState: () => void;
-  restoreRunState: (() => void) | undefined;
+  restoreTotals: (() => void) | undefined;
+  restoreOptions: (() => void) | undefined;
   startNestedRun: (this: InProcessFile) => void;
   endNestedRun: (this: InProcessFile) => void;
   restoreOuterListener: (

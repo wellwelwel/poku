@@ -64,7 +64,7 @@ const run = async (
     const { reporter } = await import('../../services/reporter.js');
 
     if (plugin in reporter) GLOBAL.reporter = reporter[plugin]();
-  } else if (plugin === 'poku' && activeRuns.count === 1) {
+  } else if (plugin === 'poku' && !callingFile && activeRuns.count === 1) {
     GLOBAL.reporter = initialReporter;
   }
 
@@ -137,13 +137,13 @@ export const poku = (async (
 ): Promise<Code | undefined> => {
   const callingFile = peekInProcessFile();
 
-  activeRuns.count++;
-  callingFile?.startNestedRun();
+  if (callingFile) callingFile.startNestedRun();
+  else activeRuns.count++;
 
   try {
     return await run(targetPaths, configs, callingFile);
   } finally {
-    callingFile?.endNestedRun();
-    activeRuns.count--;
+    if (callingFile) callingFile.endNestedRun();
+    else activeRuns.count--;
   }
 }) as Poku;

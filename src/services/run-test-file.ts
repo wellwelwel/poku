@@ -20,7 +20,9 @@ export const runTestFile = async (
   runReporter?: ReturnType<ReporterPlugin>,
   origin?: RunOrigin
 ): Promise<boolean> => {
-  if (isLeftBehind(origin?.callingFile)) return false;
+  const callingFile = origin?.callingFile;
+
+  if (isLeftBehind(callingFile)) return false;
 
   const { configs } = GLOBAL;
 
@@ -59,6 +61,11 @@ export const runTestFile = async (
   let end: ReturnType<typeof hrtime>;
 
   if (!(await beforeEach(file))) return false;
+
+  if (isLeftBehind(callingFile)) {
+    await afterEach(file, configs);
+    return false;
+  }
 
   reporter.onFileStart({
     path: {
@@ -102,7 +109,7 @@ export const runTestFile = async (
 
       const result = timedOut ? false : code === 0;
 
-      if (showLogs && !isLeftBehind(origin?.callingFile))
+      if (showLogs && !isLeftBehind(callingFile))
         reportFileResult({
           reporter,
           file,
@@ -113,7 +120,7 @@ export const runTestFile = async (
           debug: configs.debug,
         });
 
-      if (!(await afterEach(file, origin?.configs))) {
+      if (!(await afterEach(file, callingFile && configs))) {
         resolve(false);
         return;
       }

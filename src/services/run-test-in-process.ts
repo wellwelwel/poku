@@ -14,6 +14,7 @@ import { timeoutMessage } from '../parsers/output.js';
 import { afterEach, beforeEach } from './each.js';
 import {
   closeInProcessFile,
+  keepFailure,
   openInProcessFile,
   waitForNestedRuns,
 } from './in-process-file.js';
@@ -117,9 +118,7 @@ export const runTestInProcess = async (
     await withinLimit(testPromise, timeLimit);
 
     if (inProcessFile.nestedRuns > 0 && !isLeftBehind(callingFile)) {
-      if (process.exitCode) result = false;
-
-      process.exitCode = 0;
+      keepFailure(inProcessFile);
 
       await withinLimit(waitForNestedRuns(inProcessFile), timeLimit);
     }
@@ -137,7 +136,7 @@ export const runTestInProcess = async (
   const isReported = !isLeftBehind(callingFile);
 
   if (isReported) failPendingReruns();
-  if (process.exitCode) result = false;
+  if (process.exitCode || inProcessFile.failed) result = false;
   if (killTimer) clearTimeout(killTimer);
 
   closeInProcessFile(inProcessFile);

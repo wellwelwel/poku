@@ -9,7 +9,11 @@ import { inProcessFiles } from '../configs/in-process-file.js';
 import { GLOBAL } from '../configs/poku.js';
 import { retries } from '../configs/retry.js';
 import { format } from './format.js';
-import { isolateFileState, isolateRunState } from './in-process-state.js';
+import {
+  isolateFileState,
+  isolateOptions,
+  isolateTotals,
+} from './in-process-state.js';
 import { failPendingReruns } from './retry.js';
 import { removeUncaughtErrorListener } from './uncaught-errors.js';
 
@@ -18,6 +22,11 @@ const callingFileReactionTime = 10;
 
 let isIdle = false;
 let isWatchingProcessEnd = false;
+
+const restoreOptions = (file: InProcessFile): void => {
+  file.restoreOptions?.();
+  file.restoreOptions = undefined;
+};
 
 const closeNestedFiles = (file: InProcessFile): void => {
   const nestedFiles = inProcessFiles.filter(
@@ -41,7 +50,8 @@ export const closeInProcessFile = (file: InProcessFile): void => {
   inProcessFiles.splice(index, 1);
 
   file.restoreFileState();
-  file.restoreRunState?.();
+  file.restoreTotals?.();
+  restoreOptions(file);
 };
 
 const noteIdleProcess = (): void => {
@@ -53,18 +63,17 @@ const noteIdleProcess = (): void => {
 };
 
 const endOpenFiles = (): void => {
-  const openFiles = [...inProcessFiles];
-  const lastFile = openFiles[openFiles.length - 1];
+  const lastFile = inProcessFiles[inProcessFiles.length - 1];
 
   if (!lastFile) return;
 
-  const outputChunks = openFiles.flatMap((file) => file.outputChunks);
+  const outputChunks = inProcessFiles.flatMap((file) => file.outputChunks);
 
   let { exitCode } = process;
 
-  for (const file of openFiles.reverse()) {
+  for (const file of [...inProcessFiles].reverse()) {
     failPendingReruns();
-    exitCode ||= process.exitCode;
+    exitCode ||= file.failed ? 1 : process.exitCode;
     closeInProcessFile(file);
   }
 
@@ -90,15 +99,16 @@ const watchProcessEnd = (): void => {
 function startNestedRun(this: InProcessFile): void {
   watchProcessEnd();
 
-  this.restoreRunState ??= isolateRunState();
-
-  if (this.nestedRuns === 0) GLOBAL.reporter = this.reporter;
-
+  this.restoreTotals ??= isolateTotals();
+  this.restoreOptions ??= isolateOptions();
   this.nestedRuns++;
 }
 
 function endNestedRun(this: InProcessFile): void {
   this.nestedRuns--;
+
+  if (this.nestedRuns === 0) restoreOptions(this);
+
   this.onNestedRunEnd?.();
 }
 
@@ -133,10 +143,12 @@ export const openInProcessFile = (
     origin,
     outputChunks: [],
     started: false,
+    failed: false,
     nestedRuns: 0,
     onNestedRunEnd: undefined,
     restoreFileState: isolateFileState(),
-    restoreRunState: undefined,
+    restoreTotals: undefined,
+    restoreOptions: undefined,
     startNestedRun,
     endNestedRun,
     restoreOuterListener,
@@ -146,6 +158,14 @@ export const openInProcessFile = (
   inProcessFiles.push(file);
 
   return file;
+};
+
+export const keepFailure = (file: InProcessFile): void => {
+  if (!process.exitCode) return;
+
+  file.failed = true;
+
+  if (inProcessFiles[inProcessFiles.length - 1] !== file) process.exitCode = 0;
 };
 
 export const waitForNestedRuns = async (file: InProcessFile): Promise<void> => {

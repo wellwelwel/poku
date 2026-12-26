@@ -166,6 +166,22 @@ await describe('Test file that starts a nested run', async () => {
       );
     });
 
+    await it(`keeps the totals that the reporter of a nested run received with ${isolation} isolation`, async () => {
+      const { exitCode } = await runCaller('kept-totals', isolation);
+
+      assert.strictEqual(exitCode, 0, 'The file needs to pass');
+    });
+
+    await it(`shows a failing suite as failed after its nested run passes with ${isolation} isolation`, async () => {
+      const { events } = await runCaller('failing-suite', isolation);
+
+      assert.strictEqual(
+        events.pop()?.trim(),
+        '● calling suite [fail]',
+        'The suite needs to keep the failure of its test'
+      );
+    });
+
     await it(`fails when a nested file exits before a retry recovers its failure with ${isolation} isolation`, async () => {
       const { exitCode } = await runCaller(
         'exiting-before-recovery',
@@ -261,6 +277,11 @@ await describe('Test file that starts a nested run', async () => {
       options: '',
       description: 'the code of a nested run inside a retry',
     },
+    {
+      scenario: 'passing-beside',
+      options: '',
+      description: 'its own result when a nested run is left behind',
+    },
   ]) {
     await it(`keeps ${description}`, async () => {
       const { exitCode, output } = await runInProcess(
@@ -301,6 +322,19 @@ await describe('Test file that starts a nested run', async () => {
       output,
       /nested run returned 0/,
       'The failure needs to count only for the calling file'
+    );
+  });
+
+  await it('keeps its reporter for the test around a nested run with another one', async () => {
+    const { output } = await runInProcess(
+      'reporter-around',
+      `--debug ${fixtures}/caller`
+    );
+
+    assert.match(
+      output,
+      /● calling test/,
+      'The reporter of the file needs to receive the end of its test'
     );
   });
 
@@ -362,6 +396,21 @@ await describe('Test file that starts a nested run', async () => {
       scenario: 'failing-first-retried',
       options: '',
       description: 'retried after the file itself has failed',
+    },
+    {
+      scenario: 'failing-after-pattern',
+      options: '',
+      description: 'whose name pattern leaves out a failing test of the file',
+    },
+    {
+      scenario: 'failing-after-plugin-run',
+      options: '',
+      description: 'whose name pattern outlives the run that its plugin starts',
+    },
+    {
+      scenario: 'failing-run-after-no-exit',
+      options: '',
+      description: 'that fails after another one that does not exit',
     },
     {
       scenario: 'failing-run-beside',
@@ -497,6 +546,31 @@ await describe('Process that ends during a nested run', async () => {
       'What each open file printed needs to be shown, in order'
     );
   });
+
+  for (const { scenario, description } of [
+    {
+      scenario: 'failing-suite-exiting',
+      description: 'a suite that is not awaited',
+    },
+    {
+      scenario: 'failing-beside-exiting',
+      description: 'the calling file beside the nested run',
+    },
+  ]) {
+    await it(`keeps the failure of ${description}`, async () => {
+      const { exitCode, output } = await runInProcess(
+        scenario,
+        `${fixtures}/caller`
+      );
+
+      assert.strictEqual(exitCode, 1, 'The run needs to fail');
+      assert.match(
+        output,
+        /✘ calling failure[\s\S]*✔ nested success/,
+        'The nested file needs to exit after the failure'
+      );
+    });
+  }
 
   await it('keeps the code of a file that emits beforeExit and then exits', async () => {
     const { exitCode } = await runInProcess(

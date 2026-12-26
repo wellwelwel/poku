@@ -16,6 +16,19 @@ await describe('Programmatic runs that overlap without isolation', async () => {
       description: 'fail alone',
     },
     {
+      runs: 'overlapping-caller',
+      scenario: 'failing-beside-setup',
+      expected: '1,0',
+      description: 'fail alone beside a nested run that is left behind',
+    },
+    {
+      runs: 'overlapping-waiting-caller',
+      scenario: 'failing-beside-setup',
+      expected: '1,0',
+      description:
+        'fail alone when a file opens while they wait for a nested run',
+    },
+    {
       runs: 'overlapping-timeout',
       scenario: 'hanging-alone',
       expected: '1,0',
@@ -44,6 +57,12 @@ await describe('Programmatic runs that overlap without isolation', async () => {
       scenario: 'hanging-alone',
       expected: '1,1',
       description: 'do not pass when a file ends in its hook',
+    },
+    {
+      runs: 'beside-timeout-process-hook',
+      scenario: 'hanging-alone',
+      expected: '1,1',
+      description: 'do not pass when an isolated file ends in its hook',
     },
     {
       runs: 'beside-timeout-setup',

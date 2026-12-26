@@ -1,3 +1,4 @@
+import type { Configs } from '../../../../../src/@types/poku.js';
 import { AsyncResource } from 'node:async_hooks';
 import process from 'node:process';
 import {
@@ -35,6 +36,36 @@ const closeNestedFile = () => {
   process.stdout.write('nested file closed\n');
 };
 
+const runWithSlowHook = (configs?: Configs) =>
+  poku(`${nested}/passing`, {
+    ...configs,
+    timeout: 0,
+    beforeEach: async () => {
+      await sleep(600);
+    },
+    afterEach: closeNestedFile,
+  });
+
+const runWithSlowSetup = (configs?: Configs) =>
+  poku(`${nested}/passing`, {
+    ...configs,
+    plugins: [
+      {
+        setup: async () => {
+          await sleep(600);
+        },
+      },
+    ],
+  });
+
+const runWithLateFailure = (configs?: Configs) =>
+  poku(`${nested}/failing-late`, {
+    ...configs,
+    isolation: 'process',
+    timeout: 0,
+    afterEach: closeNestedFile,
+  });
+
 const failTest = () => {
   it('calling test', () => {
     assert.strictEqual(1, 2, 'calling failure');
@@ -48,6 +79,13 @@ const startSuite = (path: string) => {
 
       assert.strictEqual(code, 0, 'nested code');
     });
+  });
+};
+
+const startFailingSuite = (path: string) => {
+  describe('calling suite', async () => {
+    failTest();
+    await poku(path);
   });
 };
 
@@ -113,6 +151,31 @@ const scenarios: Record<string, () => unknown> = {
         },
       ],
     }),
+  'kept-totals': async () => {
+    const totals: unknown[] = [];
+
+    await poku(`${nested}/passing`, {
+      noExit: true,
+      reporter: createReporter({
+        onRunResult: ({ results }) => {
+          totals.push(results);
+        },
+      }),
+    });
+
+    assert.deepStrictEqual(
+      totals,
+      [{ passed: 1, failed: 0, skipped: 0, todo: 0 }],
+      'nested totals'
+    );
+  },
+  'reporter-around': () =>
+    it('calling test', async () => {
+      await poku(`${nested}/passing`, {
+        noExit: true,
+        reporter: createReporter({ onItEnd: () => {} }),
+      });
+    }),
   'reporter-name': () =>
     poku(`${nested}/passing`, { reporter: 'dot', noExit: true }),
   'default-reporter': async () => {
@@ -140,11 +203,20 @@ const scenarios: Record<string, () => unknown> = {
     failTest();
     poku(`${nested}/slow`);
   },
+  'passing-beside': async () => {
+    poku(`${nested}/slow`);
+    await sleep(100);
+  },
   'failing-beside': async () => {
     poku(`${nested}/slow`, { noExit: true }).then((code) => {
       process.stdout.write(`nested run returned ${code}\n`);
     });
     await sleep(100);
+    failTest();
+  },
+  'failing-beside-setup': async () => {
+    runWithSlowSetup({ noExit: true });
+    await sleep(200);
     failTest();
   },
   'failing-first-awaited': () => {
@@ -171,6 +243,27 @@ const scenarios: Record<string, () => unknown> = {
     await poku(`${nested}/failing`);
     await poku(`${nested}/passing`);
   },
+  'failing-after-pattern': async () => {
+    await poku(`${nested}/passing`, { testNamePattern: /nested/ });
+    failTest();
+  },
+  'failing-after-plugin-run': async () => {
+    await poku(`${nested}/passing`, {
+      testNamePattern: /nested/,
+      plugins: [
+        {
+          setup: async () => {
+            await poku(`${nested}/passing`, { plugins: [] });
+          },
+        },
+      ],
+    });
+    failTest();
+  },
+  'failing-run-after-no-exit': async () => {
+    await poku(`${nested}/passing`, { noExit: true });
+    await poku(`${nested}/failing`);
+  },
   'failing-run-beside': () => {
     poku(`${nested}/failing`);
     poku(`${nested}/slow`);
@@ -187,6 +280,13 @@ const scenarios: Record<string, () => unknown> = {
     failTest();
 
     return poku(`${nested}/exiting`);
+  },
+  'failing-suite': () => startFailingSuite(`${nested}/passing`),
+  'failing-suite-exiting': () => startFailingSuite(`${nested}/exiting`),
+  'failing-beside-exiting': async () => {
+    poku(`${nested}/exiting-late`);
+    await sleep(100);
+    failTest();
   },
   'emitting-before-exit': async () => {
     await poku(`${nested}/passing`);
@@ -349,41 +449,15 @@ const scenarios: Record<string, () => unknown> = {
       timeout: 0,
     }),
   'slow-deeper': () => poku(`${nested}/deeper`, { timeout: 0 }),
-  'slow-setup': () =>
-    poku(`${nested}/passing`, {
-      timeout: 0,
-      plugins: [
-        {
-          setup: async () => {
-            await sleep(600);
-          },
-        },
-      ],
-    }),
-  'failing-late': () =>
-    poku(`${nested}/failing-late`, {
-      isolation: 'process',
-      timeout: 0,
-      afterEach: closeNestedFile,
-    }),
+  'slow-setup': () => runWithSlowSetup({ timeout: 0 }),
+  'failing-late': () => runWithLateFailure(),
   'expected-late-failure': async () => {
-    const code = await poku(`${nested}/failing-late`, {
-      isolation: 'process',
-      timeout: 0,
-      noExit: true,
-      afterEach: closeNestedFile,
-    });
+    const code = await runWithLateFailure({ noExit: true });
 
     assert.strictEqual(code, 1, 'nested code');
   },
-  'slow-hook': () =>
-    poku(`${nested}/passing`, {
-      timeout: 0,
-      beforeEach: async () => {
-        await sleep(600);
-      },
-      afterEach: closeNestedFile,
-    }),
+  'slow-hook': () => runWithSlowHook(),
+  'slow-hook-process': () => runWithSlowHook({ isolation: 'process' }),
   pausing: async () => {
     await poku(`${nested}/slow`, { timeout: 0 });
     await sleep(50);

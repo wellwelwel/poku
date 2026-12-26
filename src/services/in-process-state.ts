@@ -38,13 +38,24 @@ export const isolateFileState = (): (() => void) => {
   };
 };
 
-export const isolateRunState = (): (() => void) => {
-  const { configs } = GLOBAL;
-  const { POKU_REPORTER = '' } = env;
-  const reporter = outsideCaptures(() => GLOBAL.reporter);
+export const isolateTotals = (): (() => void) => {
   const outerErrors = errors.splice(0);
   const outerResults = { ...results };
   const outerTimespan = { ...timespan };
+
+  Object.assign(results, createResults());
+
+  return () => {
+    errors.splice(0, errors.length, ...outerErrors);
+    Object.assign(results, outerResults);
+    Object.assign(timespan, outerTimespan);
+  };
+};
+
+export const isolateOptions = (): (() => void) => {
+  const { configs } = GLOBAL;
+  const { POKU_REPORTER = '' } = env;
+  const reporter = outsideCaptures(() => GLOBAL.reporter);
 
   GLOBAL.configs = {
     ...configs,
@@ -54,14 +65,10 @@ export const isolateRunState = (): (() => void) => {
     noExit: undefined,
     plugins: undefined,
   };
-  Object.assign(results, createResults());
 
   return () => {
     env.POKU_REPORTER = POKU_REPORTER;
     GLOBAL.configs = configs;
     GLOBAL.reporter = reporter;
-    errors.splice(0, errors.length, ...outerErrors);
-    Object.assign(results, outerResults);
-    Object.assign(timespan, outerTimespan);
   };
 };

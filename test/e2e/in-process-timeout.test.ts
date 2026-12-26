@@ -95,6 +95,10 @@ await describe('Test file that times out without isolation', async () => {
   for (const { scenario, description } of [
     { scenario: 'slow', description: 'passes' },
     { scenario: 'slow-hook', description: 'ends without starting its file' },
+    {
+      scenario: 'slow-hook-process',
+      description: 'ends without starting its isolated file',
+    },
     { scenario: 'failing-late', description: 'fails' },
     {
       scenario: 'expected-late-failure',
@@ -138,6 +142,13 @@ await describe('Test file that times out without isolation', async () => {
       description: 'does not let its nested run start after its setup',
     },
     {
+      runs: 'timeout-file-starts',
+      scenario: 'slow-hook-process',
+      expected: '2',
+      description:
+        'does not let its nested run open an isolated file after its hook',
+    },
+    {
       runs: 'timeout-hooks',
       scenario: 'slow-files',
       expected: '3',
@@ -177,8 +188,8 @@ await describe('Test file that times out without isolation', async () => {
 
     assert.match(
       output,
-      /✔ slow success[\s\S]*✔ other success[\s\S]*PASS ›/,
-      'The next run needs to be printed'
+      /✔ slow success[\s\S]*✔ other success[\s\S]*● other test[\s\S]*PASS ›/,
+      'The default reporter needs to print the next run'
     );
   });
 });

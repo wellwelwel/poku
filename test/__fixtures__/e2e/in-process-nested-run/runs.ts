@@ -33,6 +33,32 @@ const runBesideTimeout = async (startRun: () => Promise<unknown>) => {
   return Promise.all([firstRun, startRun()]);
 };
 
+const runHookBesideTimeout = (configs?: Configs) =>
+  runBesideTimeout(() =>
+    run(['other/passing'], {
+      ...configs,
+      timeout: 0,
+      beforeEach: async () => {
+        await sleep(600);
+      },
+    })
+  );
+
+const countDuringTimeout = async (
+  createConfigs: (count: () => void) => Configs
+) => {
+  let calls = 0;
+
+  await run(['caller', 'other/lasting'], {
+    ...createConfigs(() => {
+      calls++;
+    }),
+    timeout: 500,
+  });
+
+  return calls;
+};
+
 const runDiscovered = (path: string) =>
   run([], { plugins: [{ discoverFiles: () => [path] }] });
 
@@ -141,32 +167,15 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       reporter: 'poku',
     });
   },
-  'timeout-during-setup': async () => {
-    let runStarts = 0;
-
-    await run(['caller', 'other/lasting'], {
-      timeout: 500,
-      reporter: createReporter({
-        onRunStart: () => {
-          runStarts++;
-        },
-      }),
-    });
-
-    return runStarts;
-  },
-  'timeout-hooks': async () => {
-    let hookCalls = 0;
-
-    await run(['caller', 'other/lasting'], {
-      timeout: 500,
-      beforeEach: () => {
-        hookCalls++;
-      },
-    });
-
-    return hookCalls;
-  },
+  'timeout-during-setup': () =>
+    countDuringTimeout((count) => ({
+      reporter: createReporter({ onRunStart: count }),
+    })),
+  'timeout-file-starts': () =>
+    countDuringTimeout((count) => ({
+      reporter: createReporter({ onFileStart: count }),
+    })),
+  'timeout-hooks': () => countDuringTimeout((count) => ({ beforeEach: count })),
   'timeout-duration': async () => {
     let runDuration = 0;
 
@@ -194,6 +203,10 @@ const scenarios: Record<string, () => Promise<unknown>> = {
 
     return Promise.all(runs);
   },
+  'overlapping-caller': () =>
+    Promise.all([run(['caller']), runLater(100, ['nested/slow'])]),
+  'overlapping-waiting-caller': () =>
+    Promise.all([run(['caller']), runLater(400, ['nested/slow'])]),
   'overlapping-hook': () => {
     const firstRun = run(['nested/slow']);
     let hookCalls = 0;
@@ -220,15 +233,9 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     runBesideTimeout(() =>
       run(['nested/slow', 'other/passing'], { timeout: 0 })
     ),
-  'beside-timeout-hook': () =>
-    runBesideTimeout(() =>
-      run(['other/passing'], {
-        timeout: 0,
-        beforeEach: async () => {
-          await sleep(600);
-        },
-      })
-    ),
+  'beside-timeout-hook': () => runHookBesideTimeout(),
+  'beside-timeout-process-hook': () =>
+    runHookBesideTimeout({ isolation: 'process' }),
   'beside-timeout-setup': () =>
     runBesideTimeout(() => runLater(600, ['other/passing'], { timeout: 0 })),
 };
