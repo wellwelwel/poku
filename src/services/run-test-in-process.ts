@@ -14,9 +14,11 @@ import { timeoutMessage } from '../parsers/output.js';
 import { afterEach, beforeEach } from './each.js';
 import {
   failFile,
+  hasOpenWork,
   keepFailure,
   openInProcessFile,
-  waitForNestedRuns,
+  waitForOpenWork,
+  waitForReaction,
 } from './in-process-file.js';
 import { failPendingReruns } from './retry.js';
 import { reportFileResult } from './run-test-common.js';
@@ -107,6 +109,17 @@ export const runTestInProcess = async (
   let timeLimit: Promise<never> | undefined;
   let result = true;
 
+  const recordError = (error: unknown): void => {
+    if (timedOut) outputChunks.push(timeoutMessage(configs.timeout!));
+    else if (!(error instanceof AssertionError)) {
+      const formatted =
+        error instanceof Error ? (error.stack ?? error.message) : String(error);
+      outputChunks.push(`${formatted}\n`);
+    }
+
+    result = false;
+  };
+
   try {
     const testPromise = outsideCaptures(() => loadFile(path));
 
@@ -122,21 +135,20 @@ export const runTestInProcess = async (
     }
 
     await withinLimit(testPromise, timeLimit);
-
-    if (inProcessFile.nestedRuns > 0 && !isLeftBehind(callingFile)) {
-      keepFailure(inProcessFile);
-
-      await withinLimit(waitForNestedRuns(inProcessFile), timeLimit);
-    }
   } catch (error) {
-    if (timedOut) outputChunks.push(timeoutMessage(configs.timeout!));
-    else if (!(error instanceof AssertionError)) {
-      const formatted =
-        error instanceof Error ? (error.stack ?? error.message) : String(error);
-      outputChunks.push(`${formatted}\n`);
-    }
+    recordError(error);
+  }
 
-    result = false;
+  await waitForReaction();
+
+  if (hasOpenWork(inProcessFile) && !timedOut && !isLeftBehind(callingFile)) {
+    keepFailure(inProcessFile);
+
+    try {
+      await withinLimit(waitForOpenWork(inProcessFile), timeLimit);
+    } catch (error) {
+      recordError(error);
+    }
   }
 
   const isReported = !isLeftBehind(callingFile);

@@ -2,7 +2,11 @@ import type { Describe, DescribeOptions } from '../../@types/describe.js';
 import type { TestCb } from '../../@types/poku.js';
 import process from 'node:process';
 import { peekErrorHoist } from '../../configs/error-hoist.js';
-import { peekInProcessFile } from '../../configs/in-process-file.js';
+import {
+  inProcessFiles,
+  peekInProcessFile,
+  trackBlock,
+} from '../../configs/in-process-file.js';
 import { indentation } from '../../configs/indentation.js';
 import { GLOBAL } from '../../configs/poku.js';
 import {
@@ -120,8 +124,9 @@ const describeCore: Describe = async (
     return;
 
   const run = retries.tracker ? runScopedSuite : describeBase;
+  const block = run(titleOrCallback, callbackOrOptions);
 
-  return run(titleOrCallback, callbackOrOptions);
+  return inProcessFiles.length > 0 ? trackBlock(block) : block;
 };
 
 export const describe = Object.assign(describeCore, {

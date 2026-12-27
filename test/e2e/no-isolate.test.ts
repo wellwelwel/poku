@@ -75,6 +75,20 @@ describe('--isolation=none', async () => {
     assert(results.stdout.includes('Timeout'), 'Needs to show Timeout message');
   });
 
+  await it('timeout message only once for a file with an open test', async () => {
+    const { stdout } = await inspectPoku(
+      '--isolation=none --filter=hanging --timeout=500',
+      { cwd: 'test/__fixtures__/e2e/no-isolate' }
+    );
+    const [fileResult] = stdout.split('test file(s) failed');
+
+    assert.strictEqual(
+      fileResult.match(/Timeout: test file exceeded/g)?.length,
+      1,
+      'The time limit needs to be reported once'
+    );
+  });
+
   await it('quiet mode via CLI flag', async () => {
     const results = await inspectPoku(
       '--quiet --isolation=none --filter=pass',

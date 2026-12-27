@@ -21,14 +21,16 @@ export const runCaller = (scenario: string, isolation: string) =>
     { SCENARIO: scenario }
   );
 
-export const runInProcess = async (scenario: string, options: string) => {
-  const { exitCode, stdout, stderr } = await inspectPoku(
-    `--isolation=none ${options}`,
-    { env: { ...process.env, SCENARIO: scenario } }
-  );
+export const runScenario = async (scenario: string, options: string) => {
+  const { exitCode, stdout, stderr } = await inspectPoku(options, {
+    env: { ...process.env, SCENARIO: scenario },
+  });
 
   return { exitCode, output: stripAnsi(stdout + stderr) };
 };
+
+export const runInProcess = (scenario: string, options: string) =>
+  runScenario(scenario, `--isolation=none ${options}`);
 
 export const runScript = async (runs: string, scenario: string) => {
   const { exitCode, stdout } = await inspectCLI(

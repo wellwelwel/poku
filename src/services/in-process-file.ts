@@ -2,6 +2,7 @@ import type { InProcessFile, RunOrigin } from '../@types/in-process-file.js';
 import type { ReporterPlugin } from '../@types/plugin.js';
 import type { UncaughtErrorListener } from '../@types/uncaught-errors.js';
 import process from 'node:process';
+import timers from 'node:timers';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { errorHoist } from '../configs/error-hoist.js';
 import { inProcessFiles, noteFailedRun } from '../configs/in-process-file.js';
@@ -15,11 +16,18 @@ import {
 } from './in-process-state.js';
 import { removeUncaughtErrorListener } from './uncaught-errors.js';
 
+const { setImmediate } = timers;
 const callingFileReactionTime = 10;
+const reactionSteps = 25;
 
 const restoreOptions = (file: InProcessFile): void => {
   file.restoreOptions?.();
   file.restoreOptions = undefined;
+};
+
+const endBlock = (file: InProcessFile): void => {
+  file.openBlocks--;
+  file.onBlockEnd?.();
 };
 
 const closeNestedFiles = (file: InProcessFile): void => {
@@ -46,6 +54,25 @@ function close(this: InProcessFile): void {
   this.restoreFileState();
   this.restoreTotals?.();
   restoreOptions(this);
+}
+
+function hold(this: InProcessFile): void {
+  this.openBlocks++;
+
+  setImmediate(endBlock, this);
+}
+
+function trackBlock(this: InProcessFile, block: Promise<void>): Promise<void> {
+  this.openBlocks++;
+
+  return block.then(
+    () => endBlock(this),
+    (error) => {
+      setImmediate(endBlock, this);
+
+      throw error;
+    }
+  );
 }
 
 function startNestedRun(this: InProcessFile): void {
@@ -100,13 +127,18 @@ export const openInProcessFile = (
     outputChunks: [],
     started: false,
     failed: false,
+    openBlocks: 0,
     nestedRuns: 0,
     hasFailedRun: false,
+    onBlockEnd: undefined,
+    onProcessIdle: undefined,
     onNestedRunEnd: undefined,
     restoreFileState: isolateFileState(),
     restoreTotals: undefined,
     restoreOptions: undefined,
     close,
+    hold,
+    trackBlock,
     startNestedRun,
     endNestedRun,
     restoreOuterListener,
@@ -125,19 +157,47 @@ export const failFile = (file: InProcessFile): void => {
   watchProcessEnd();
 };
 
+export const waitForReaction = async (): Promise<void> => {
+  for (let step = 0; step < reactionSteps; step++) await undefined;
+};
+
 export const keepFailure = (file: InProcessFile): void => {
-  if (!process.exitCode) return;
+  if (file.nestedRuns === 0 || !process.exitCode) return;
 
   failFile(file);
 
   if (inProcessFiles[inProcessFiles.length - 1] !== file) process.exitCode = 0;
 };
 
-export const waitForNestedRuns = async (file: InProcessFile): Promise<void> => {
-  while (file.nestedRuns > 0) {
-    await new Promise<void>((resolve) => {
-      file.onNestedRunEnd = resolve;
-    });
-    await sleep(callingFileReactionTime);
+export const hasOpenWork = ({
+  openBlocks,
+  nestedRuns,
+}: InProcessFile): boolean =>
+  openBlocks > 0 || nestedRuns > 0 || retries.tracker !== undefined;
+
+const waitForNestedRun = async (file: InProcessFile): Promise<void> => {
+  await new Promise<void>((resolve) => {
+    file.onNestedRunEnd = resolve;
+  });
+  await sleep(callingFileReactionTime);
+};
+
+const waitForBlock = async (file: InProcessFile): Promise<boolean> => {
+  watchProcessEnd();
+
+  const isIdle = await new Promise<boolean>((resolve) => {
+    file.onBlockEnd = () => resolve(false);
+    file.onProcessIdle = () => resolve(true);
+  });
+
+  await waitForReaction();
+
+  return isIdle;
+};
+
+export const waitForOpenWork = async (file: InProcessFile): Promise<void> => {
+  while (hasOpenWork(file)) {
+    if (file.nestedRuns > 0) await waitForNestedRun(file);
+    else if (await waitForBlock(file)) return;
   }
 };

@@ -17,6 +17,9 @@ export const peekInProcessFile = (): InProcessFile | undefined => {
   return index < 0 ? undefined : inProcessFiles[index];
 };
 
+export const trackBlock = (block: Promise<void>): Promise<void> =>
+  peekInProcessFile()?.trackBlock(block) ?? block;
+
 export const isLeftBehind = (callingFile?: InProcessFile): boolean =>
   callingFile !== undefined && !inProcessFiles.includes(callingFile);
 

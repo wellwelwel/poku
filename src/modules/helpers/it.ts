@@ -13,7 +13,11 @@ import {
   isInsideDescribe,
   peekErrorHoist,
 } from '../../configs/error-hoist.js';
-import { peekInProcessFile } from '../../configs/in-process-file.js';
+import {
+  inProcessFiles,
+  peekInProcessFile,
+  trackBlock,
+} from '../../configs/in-process-file.js';
 import { indentation } from '../../configs/indentation.js';
 import { GLOBAL } from '../../configs/poku.js';
 import {
@@ -215,9 +219,13 @@ const itCore: It = async (
 
   const run = retries.tracker ? runScopedTest : itBase;
 
+  let block: Promise<void> | undefined;
+
   if (typeof titleOrCallback === 'string' && callback)
-    return run(titleOrCallback, callback);
-  if (typeof titleOrCallback === 'function') return run(titleOrCallback);
+    block = run(titleOrCallback, callback);
+  else if (typeof titleOrCallback === 'function') block = run(titleOrCallback);
+
+  return block && inProcessFiles.length > 0 ? trackBlock(block) : block;
 };
 
 export const it = Object.assign(itCore, {

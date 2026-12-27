@@ -476,6 +476,12 @@ await describe('Programmatic run without isolation', async () => {
       expected: '0',
       description: 'keeps its reporter after an earlier captured nested run',
     },
+    {
+      runs: 'test-in-hook',
+      scenario: '',
+      expected: '0',
+      description: 'lets a hook run a test before its first file',
+    },
   ]) {
     await it(description, async () => {
       const { output } = await runScript(runs, scenario);
