@@ -55,6 +55,19 @@ await describe('CommonJS and ESM bundles in the same process', async () => {
     );
   });
 
+  await it('run a CommonJS file again after a nested run of the other bundle', async () => {
+    const { exitCode, stdout } = await runInProcess(
+      'cjs-nested-run.test.mjs failing.test.cjs'
+    );
+
+    assert.strictEqual(exitCode, 1, 'The failing file needs to exit with 1');
+    assert.match(
+      stripAnsi(stdout),
+      /✘ repeated CommonJS failure/,
+      'The file needs to run instead of passing without running'
+    );
+  });
+
   await it('print a CommonJS failure that happens after an ESM nested run', async () => {
     const { exitCode, stdout } = await runInLibBuild(
       'failure-after-nested-run.test.mjs'

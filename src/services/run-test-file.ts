@@ -1,8 +1,10 @@
 import type { StdioOptions } from 'node:child_process';
+import type { RunOrigin } from '../@types/in-process-file.js';
 import type { ReporterPlugin } from '../@types/poku.js';
 import { spawn } from 'node:child_process';
 import { relative } from 'node:path';
 import { hrtime } from 'node:process';
+import { isLeftBehind, noteFailedRun } from '../configs/in-process-file.js';
 import { deepOptions, GLOBAL } from '../configs/poku.js';
 import { runner } from '../parsers/get-runner.js';
 import { timeoutMessage } from '../parsers/output.js';
@@ -15,14 +17,19 @@ const STDIO_DEFAULT: StdioOptions = ['inherit', 'pipe', 'pipe'];
 
 export const runTestFile = async (
   path: string,
-  runReporter?: ReturnType<ReporterPlugin>
+  runReporter?: ReturnType<ReporterPlugin>,
+  origin?: RunOrigin
 ): Promise<boolean> => {
   const { configs } = GLOBAL;
 
   if (configs.isolation === 'none') {
     const { runTestInProcess } = await import('./run-test-in-process.js');
-    return runTestInProcess(path, runReporter);
+    return runTestInProcess(path, runReporter, origin);
   }
+
+  const callingFile = origin?.callingFile;
+
+  if (isLeftBehind(callingFile)) return false;
 
   const { cwd, reporter } = GLOBAL;
   const runtimeOptions = runner(path);
@@ -54,6 +61,11 @@ export const runTestFile = async (
   let end: ReturnType<typeof hrtime>;
 
   if (!(await beforeEach(file))) return false;
+
+  if (isLeftBehind(callingFile)) {
+    await afterEach(file, configs);
+    return false;
+  }
 
   reporter.onFileStart({
     path: {
@@ -97,7 +109,8 @@ export const runTestFile = async (
 
       const result = timedOut ? false : code === 0;
 
-      if (showLogs)
+      if (!result) noteFailedRun(callingFile);
+      if (showLogs && !isLeftBehind(callingFile))
         reportFileResult({
           reporter,
           file,
@@ -108,7 +121,7 @@ export const runTestFile = async (
           debug: configs.debug,
         });
 
-      if (!(await afterEach(file))) {
+      if (!(await afterEach(file, callingFile && configs))) {
         resolve(false);
         return;
       }

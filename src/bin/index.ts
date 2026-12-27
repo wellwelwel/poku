@@ -1,5 +1,5 @@
 #! /usr/bin/env node
-import { env, exit } from 'node:process';
+import process, { env, exit } from 'node:process';
 import { GLOBAL, states, VERSION } from '../configs/poku.js';
 import { poku } from '../modules/essentials/poku.js';
 import { envFile } from '../modules/helpers/env.js';
@@ -240,4 +240,11 @@ import { hr, log } from '../services/write.js';
       mod.startWatch(dirs);
     });
   else if (GLOBAL.runtime === 'deno') setImmediate(exit);
+  else if (isolation === 'none' && process.exitCode) {
+    const { exitCode } = process;
+
+    process.once('exit', () => {
+      process.exitCode = exitCode;
+    });
+  }
 })();

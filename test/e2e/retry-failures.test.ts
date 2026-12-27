@@ -360,6 +360,16 @@ await describe('A retry that outlives its file', async () => {
     assert.match(output, /PASS › 1/, 'Passed files');
     assert.match(output, /1\) failed-test\.test/, 'Failed file');
   });
+
+  await it('lets the next file recover', async () => {
+    const { exitCode, stdout } = await inspectPoku(
+      `late-retry.test.${ext} recovered-test.test.${ext} --isolation=none`,
+      { cwd: 'test/__fixtures__/e2e/retry' }
+    );
+
+    assert.strictEqual(exitCode, 0, 'Exit code');
+    assert.match(stripAnsi(stdout), /PASS › 2/, 'Passed files');
+  });
 });
 
 await describe('Retries with --only', async () => {

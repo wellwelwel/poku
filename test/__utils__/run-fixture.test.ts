@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import process from 'node:process';
-import { ext, inspectPoku } from './capture-cli.test.js';
+import { ext, inspectPoku, stripAnsi } from './capture-cli.test.js';
 import { reportLines } from './report-lines.test.js';
 
 export const runFixture = async (
@@ -13,7 +13,9 @@ export const runFixture = async (
     { env: { ...process.env, ...env } }
   );
   const fileOutput = stdout.slice(stdout.indexOf(`${basename(fixture)}.test`));
-  const nativeErrors = (stdout + stderr).match(/error: native failure/gi);
+  const nativeErrors = stripAnsi(stdout + stderr).match(
+    /error: native failure/gi
+  );
 
   return {
     exitCode,

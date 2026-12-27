@@ -8,13 +8,15 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import process from 'node:process';
 import { findLatestRetry, findOpenScope, retries } from '../configs/retry.js';
 
-export const failPendingReruns = (): void => {
-  const pendingReruns = retries.tracker?.pendingReruns;
-
-  if (!pendingReruns?.size) return;
+const failReruns = ({ pendingReruns }: RetryTracker): void => {
+  if (pendingReruns.size === 0) return;
 
   pendingReruns.clear();
   process.exitCode = 1;
+};
+
+export const failPendingReruns = (): void => {
+  if (retries.tracker) failReruns(retries.tracker);
 };
 
 export const trackRetries = (): RetryTracker => {
@@ -49,17 +51,20 @@ export const openRetryScope = ({
 };
 
 export const closeRetryScope = (
-  { storage, openScopes, onExit }: RetryTracker,
+  tracker: RetryTracker,
   scope: RetryScope
 ): void => {
+  const { storage, openScopes, onExit } = tracker;
+
   openScopes.delete(scope);
 
   if (openScopes.size > 0) return;
 
-  failPendingReruns();
+  failReruns(tracker);
   process.removeListener('exit', onExit);
   storage.disable();
-  retries.tracker = undefined;
+
+  if (retries.tracker === tracker) retries.tracker = undefined;
 };
 
 const hasRepeated = (attempts: RetryAttempts): boolean =>

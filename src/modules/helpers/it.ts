@@ -13,6 +13,7 @@ import {
   isInsideDescribe,
   peekErrorHoist,
 } from '../../configs/error-hoist.js';
+import { peekInProcessFile } from '../../configs/in-process-file.js';
 import { indentation } from '../../configs/indentation.js';
 import { GLOBAL } from '../../configs/poku.js';
 import {
@@ -33,7 +34,6 @@ import { createScopedRunner } from '../../services/retry.js';
 import {
   addUncaughtErrorListener,
   removeUncaughtErrorListener,
-  unlessCaptureIsLost,
 } from '../../services/uncaught-errors.js';
 import { createOnlyIt, skip, todo } from './modifiers.js';
 
@@ -115,7 +115,15 @@ export const itBase = async (
           const originCapture = assertionCapture.storage && peekOriginCapture();
           const testScope = retries.tracker?.storage.getStore();
 
-          const recordUncaughtFailure = (error: unknown): void => {
+          const onUncaughtError = (error: unknown): void => {
+            if (peekInProcessFile()?.restoreOuterListener(onUncaughtError))
+              return;
+
+            if (originCapture && !peekOriginCapture()) {
+              reportNativeError(error);
+              return;
+            }
+
             if (failBlockBeside(testScope) || failLatestRetry(testScope))
               return;
 
@@ -124,12 +132,10 @@ export const itBase = async (
 
           let scopeHoist: ErrorHoist = errorHoist;
           let insideDescribe = errorHoist.depth > 0;
-          let onUncaughtError = recordUncaughtFailure;
 
           if (originCapture) {
             scopeHoist = peekErrorHoist();
             insideDescribe = isInsideDescribe();
-            onUncaughtError = unlessCaptureIsLost(recordUncaughtFailure);
           }
 
           if (insideDescribe) scopeHoist.failed = false;
