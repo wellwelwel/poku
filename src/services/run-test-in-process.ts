@@ -13,7 +13,7 @@ import { GLOBAL } from '../configs/poku.js';
 import { timeoutMessage } from '../parsers/output.js';
 import { afterEach, beforeEach } from './each.js';
 import {
-  closeInProcessFile,
+  failFile,
   keepFailure,
   openInProcessFile,
   waitForNestedRuns,
@@ -68,17 +68,23 @@ export const runTestInProcess = async (
   runReporter: ReturnType<ReporterPlugin> = GLOBAL.reporter,
   origin: RunOrigin = peekRunOrigin()
 ): Promise<boolean> => {
-  const { cwd, configs, reporter } = GLOBAL;
   const { callingFile } = origin;
+
+  if (isLeftBehind(callingFile)) return false;
+
+  const { cwd, configs, reporter } = GLOBAL;
   const file = relative(cwd, path);
   const inProcessFile = openInProcessFile(file, runReporter, origin);
   const start = process.hrtime();
-  const canStart = await beforeEach(file);
 
-  if (!canStart || isLeftBehind(callingFile)) {
-    closeInProcessFile(inProcessFile);
+  if (!(await beforeEach(file))) {
+    inProcessFile.close();
 
-    if (canStart) await afterEach(file, configs);
+    return false;
+  }
+
+  if (isLeftBehind(callingFile)) {
+    await afterEach(file, configs);
 
     return false;
   }
@@ -137,9 +143,10 @@ export const runTestInProcess = async (
 
   if (isReported) failPendingReruns();
   if (process.exitCode || inProcessFile.failed) result = false;
+  if (!result) failFile(inProcessFile);
   if (killTimer) clearTimeout(killTimer);
 
-  closeInProcessFile(inProcessFile);
+  inProcessFile.close();
 
   const end = process.hrtime(start);
 

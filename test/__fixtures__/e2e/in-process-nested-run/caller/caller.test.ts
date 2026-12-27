@@ -1,6 +1,8 @@
 import type { Configs } from '../../../../../src/@types/poku.js';
 import { AsyncResource } from 'node:async_hooks';
+import { extname } from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 import {
   afterEach,
   assert,
@@ -18,6 +20,7 @@ import {
 
 const fixtures = 'test/__fixtures__/e2e/in-process-nested-run';
 const nested = `${fixtures}/nested`;
+const extension = extname(fileURLToPath(import.meta.url));
 const outside = new AsyncResource('outside');
 
 let hookCalls = 0;
@@ -69,6 +72,55 @@ const runWithLateFailure = (configs?: Configs) =>
 const failTest = () => {
   it('calling test', () => {
     assert.strictEqual(1, 2, 'calling failure');
+  });
+};
+
+const failOutside = () => outside.runInAsyncScope(failTest);
+
+const runUntilExit = (...earlierFiles: string[]) =>
+  poku(
+    [...earlierFiles, 'exiting'].map((name) => `${nested}/${name}`),
+    { isolation: 'none' }
+  );
+
+const exitAfterHook = (hook: 'beforeEach' | 'afterEach') => {
+  let calls = 0;
+
+  return poku([`${nested}/passing`, `${nested}/exiting`], {
+    isolation: 'none',
+    [hook]: () => {
+      calls++;
+
+      if (calls === 1) throw new Error('hook failure');
+    },
+  });
+};
+
+const exitAfterFailure = (isolation: Configs['isolation']) =>
+  poku(`${nested}/failing`, {
+    isolation,
+    afterEach: () => {
+      assert.ok(true, 'nested success');
+      process.exit(0);
+    },
+  });
+
+const exitInNextAttempt = (fail: () => void) => {
+  let attempts = 0;
+
+  return retry(2, async () => {
+    attempts++;
+
+    if (attempts === 1) fail();
+    else await runUntilExit();
+  });
+};
+
+const exitInFailedAttempt = async (fail: () => unknown) => {
+  await poku(`${nested}/passing`, { isolation: 'none' });
+  await retry(2, async () => {
+    await fail();
+    process.exit();
   });
 };
 
@@ -224,6 +276,23 @@ const scenarios: Record<string, () => unknown> = {
 
     return poku(`${nested}/passing`);
   },
+  'failing-as-runs-start': () => {
+    for (let run = 0; run < 12; run++)
+      poku([], {
+        beforeEach: undefined,
+        plugins: [
+          {
+            discoverFiles: async () => {
+              for (let turn = 0; turn < run; turn++) await Promise.resolve();
+
+              return [`${nested}/passing/nested.test${extension}`];
+            },
+          },
+        ],
+      });
+
+    throw new Error('calling failure');
+  },
   'failing-first-hook': () => {
     failTest();
 
@@ -276,10 +345,59 @@ const scenarios: Record<string, () => unknown> = {
       assert.strictEqual(code, 1, 'nested code');
     }),
   missing: () => poku(`${nested}/missing`),
+  exiting: () => runUntilExit(),
+  'exiting-after-failing-file': () => runUntilExit('failing'),
+  'exiting-after-before-each': () => exitAfterHook('beforeEach'),
+  'exiting-after-after-each': () => exitAfterHook('afterEach'),
+  'exiting-between-files': () =>
+    poku([`${nested}/failing`, `${nested}/exiting-after-end`], {
+      isolation: 'none',
+      afterEach: async () => {
+        await sleep(300);
+      },
+    }),
+  'exiting-in-loud-run': () => poku(`${nested}/exiting`, { quiet: false }),
+  'exiting-in-quiet-run': async () => {
+    assert.ok(true, 'calling success');
+    await poku(`${nested}/exiting`, { quiet: true });
+  },
+  'exiting-after-file': () => exitAfterFailure('none'),
+  'exiting-after-isolated-file': () => exitAfterFailure('process'),
+  'exiting-after-isolated-suite': () =>
+    poku([], {
+      plugins: [
+        {
+          setup: async () => {
+            await poku(`${nested}/failing`, {
+              isolation: 'process',
+              noExit: true,
+              plugins: [],
+            });
+            await runUntilExit();
+          },
+        },
+      ],
+    }),
+  'exiting-after-expected-run': async () => {
+    await poku(`${nested}/failing`, { isolation: 'none', noExit: true });
+    await runUntilExit();
+  },
+  'exiting-in-no-exit-run': () =>
+    poku([`${nested}/failing`, `${nested}/exiting`], { noExit: true }),
+  'exiting-after-exit-event': async () => {
+    const run = runUntilExit('failing');
+
+    process.emit('exit', 0);
+    await run;
+  },
+  'exiting-itself-before-retry': () =>
+    exitInFailedAttempt(() => poku(`${nested}/failing`)),
+  'exiting-itself-before-recovery': () => exitInFailedAttempt(failOutside),
+  'exiting-after-recovery': () => exitInNextAttempt(failTest),
   'failing-first-exiting': () => {
     failTest();
 
-    return poku(`${nested}/exiting`);
+    return runUntilExit();
   },
   'failing-suite': () => startFailingSuite(`${nested}/passing`),
   'failing-suite-exiting': () => startFailingSuite(`${nested}/exiting`),
@@ -294,11 +412,13 @@ const scenarios: Record<string, () => unknown> = {
     await sleep(10);
     process.exit();
   },
-  'exiting-before-recovery': () =>
-    retry(2, async () => {
-      outside.runInAsyncScope(failTest);
-      await poku(`${nested}/exiting`, { isolation: 'none' });
+  'exiting-before-retry': () =>
+    retry(2, () => {
+      failTest();
+
+      return runUntilExit();
     }),
+  'exiting-before-recovery': () => exitInNextAttempt(failOutside),
   repeated: async () => {
     const codes = new Set<unknown>();
 
@@ -409,6 +529,8 @@ const scenarios: Record<string, () => unknown> = {
   hanging: () => poku(`${nested}/hanging`),
   'hanging-alone': () =>
     poku(`${nested}/hanging`, { timeout: 0, noExit: true }),
+  'hanging-hook': () =>
+    poku(`${nested}/passing`, { beforeEach: () => new Promise(() => {}) }),
   'hanging-setup': () => {
     poku(`${nested}/passing`, {
       plugins: [{ setup: () => new Promise(() => {}) }],
@@ -442,6 +564,14 @@ const scenarios: Record<string, () => unknown> = {
   },
   'slow-files': () =>
     poku([`${nested}/slow`, `${nested}/passing`], { timeout: 0 }),
+  'slow-files-code': async () => {
+    const code = await poku([`${nested}/slow`, `${nested}/passing`], {
+      timeout: 0,
+      noExit: true,
+    });
+
+    process.stdout.write(`nested run returned ${code}\n`);
+  },
   'slow-process': () =>
     poku([`${nested}/slow`, `${nested}/passing`], {
       isolation: 'process',

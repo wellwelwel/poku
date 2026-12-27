@@ -21,10 +21,12 @@ export type InProcessFile = {
   started: boolean;
   failed: boolean;
   nestedRuns: number;
+  hasFailedRun: boolean;
   onNestedRunEnd: (() => void) | undefined;
   restoreFileState: () => void;
   restoreTotals: (() => void) | undefined;
   restoreOptions: (() => void) | undefined;
+  close: (this: InProcessFile) => void;
   startNestedRun: (this: InProcessFile) => void;
   endNestedRun: (this: InProcessFile) => void;
   restoreOuterListener: (

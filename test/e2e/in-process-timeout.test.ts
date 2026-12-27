@@ -155,6 +155,12 @@ await describe('Test file that times out without isolation', async () => {
       description: 'does not let its nested run open another file',
     },
     {
+      runs: 'timeout-hooks',
+      scenario: 'slow-process',
+      expected: '3',
+      description: 'does not let its nested run open another isolated file',
+    },
+    {
       runs: 'timeout-duration',
       scenario: 'slow',
       expected: 'true',
@@ -171,6 +177,24 @@ await describe('Test file that times out without isolation', async () => {
       );
     });
   }
+
+  await it('does not let its nested run open another file during a later isolated run', async () => {
+    const { output } = await runScript(
+      'isolated-run-after-timeout',
+      'slow-files-code'
+    );
+
+    assert.strictEqual(
+      readReturnedValue(output),
+      '1',
+      'The later run needs to call its hook only for its own file'
+    );
+    assert.match(
+      output,
+      /nested run returned 1/,
+      'The nested run must not pass without running every file'
+    );
+  });
 
   await it('leaves the exit code to the script when a nested file never ends', async () => {
     const { exitCode, output } = await runScript('timeout', 'hanging-alone');

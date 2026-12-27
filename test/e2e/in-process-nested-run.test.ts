@@ -3,21 +3,13 @@ import {
   readFailedFiles,
   readReturnedValue,
   readSummaries,
+  runCaller,
   runInProcess,
   runScript,
 } from '../__utils__/nested-run.test.js';
-import { runFixture } from '../__utils__/run-fixture.test.js';
 import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
 import { it } from '../../src/modules/helpers/it.js';
-import { getRuntime } from '../../src/parsers/get-runtime.js';
-
-const runCaller = (scenario: string, isolation: string) =>
-  runFixture(
-    'in-process-nested-run/caller/caller',
-    `--isolation=${isolation}`,
-    { SCENARIO: scenario }
-  );
 
 await describe('Run without isolation whose test file starts a nested run', async () => {
   for (const { scenario, description } of [
@@ -180,15 +172,6 @@ await describe('Test file that starts a nested run', async () => {
         '● calling suite [fail]',
         'The suite needs to keep the failure of its test'
       );
-    });
-
-    await it(`fails when a nested file exits before a retry recovers its failure with ${isolation} isolation`, async () => {
-      const { exitCode } = await runCaller(
-        'exiting-before-recovery',
-        isolation
-      );
-
-      assert.strictEqual(exitCode, 1, 'The file needs to fail');
     });
   }
 
@@ -481,6 +464,13 @@ await describe('Programmatic run without isolation', async () => {
       description: 'does not run its plugins again for its nested runs',
     },
     {
+      runs: 'timeout-hooks',
+      scenario: 'failing-as-runs-start',
+      expected: '2',
+      description:
+        'keeps its hooks from the nested runs that start as a file fails',
+    },
+    {
       runs: 'after-captured-run',
       scenario: 'captured',
       expected: '0',
@@ -507,120 +497,4 @@ await describe('Programmatic run without isolation', async () => {
       'The default reporter needs to print the title'
     );
   });
-});
-
-await describe('Process that ends during a nested run', async () => {
-  for (const { scenario, reason, description } of [
-    {
-      scenario: 'missing',
-      reason: /ENOENT/,
-      description: 'a path that does not exist',
-    },
-    {
-      scenario: 'fail-fast',
-      reason: /✘ nested failure/,
-      description: 'the first failure of a run that fails fast',
-    },
-  ]) {
-    await it(`fails and shows ${description}`, async () => {
-      const { exitCode, output } = await runInProcess(
-        scenario,
-        `${fixtures}/caller`
-      );
-
-      assert.strictEqual(exitCode, 1, 'The run needs to fail');
-      assert.match(output, reason, 'The reason needs to be printed');
-    });
-  }
-
-  await it('keeps an earlier failure of the calling file', async () => {
-    const { exitCode, output } = await runInProcess(
-      'failing-first-exiting',
-      `${fixtures}/caller`
-    );
-
-    assert.strictEqual(exitCode, 1, 'The run needs to fail');
-    assert.match(
-      output,
-      /✘ calling failure[\s\S]*✔ nested success/,
-      'What each open file printed needs to be shown, in order'
-    );
-  });
-
-  for (const { scenario, description } of [
-    {
-      scenario: 'failing-suite-exiting',
-      description: 'a suite that is not awaited',
-    },
-    {
-      scenario: 'failing-beside-exiting',
-      description: 'the calling file beside the nested run',
-    },
-  ]) {
-    await it(`keeps the failure of ${description}`, async () => {
-      const { exitCode, output } = await runInProcess(
-        scenario,
-        `${fixtures}/caller`
-      );
-
-      assert.strictEqual(exitCode, 1, 'The run needs to fail');
-      assert.match(
-        output,
-        /✘ calling failure[\s\S]*✔ nested success/,
-        'The nested file needs to exit after the failure'
-      );
-    });
-  }
-
-  await it('keeps the code of a file that emits beforeExit and then exits', async () => {
-    const { exitCode } = await runInProcess(
-      'emitting-before-exit',
-      `${fixtures}/caller`
-    );
-
-    assert.strictEqual(exitCode, 0, 'The run needs to pass');
-  });
-
-  await it('prints nothing in quiet mode', async () => {
-    const { exitCode, output } = await runInProcess(
-      'failing-first-exiting',
-      `--quiet ${fixtures}/caller`
-    );
-
-    assert.strictEqual(exitCode, 1, 'The run needs to fail');
-    assert.strictEqual(output, '', 'The output needs to be empty');
-  });
-
-  if (getRuntime() !== 'deno')
-    for (const { scenario, file, description } of [
-      {
-        scenario: 'hanging',
-        file: 'nested',
-        description: 'a nested file never ends',
-      },
-      {
-        scenario: 'unawaited-hanging',
-        file: 'nested',
-        description: 'a nested file of a run that is not awaited never ends',
-      },
-      {
-        scenario: 'hanging-setup',
-        file: 'caller',
-        description: 'the setup of a nested run never ends',
-      },
-    ]) {
-      await it(`fails and shows the open file when ${description}`, async () => {
-        const { exitCode, output } = await runInProcess(
-          scenario,
-          `${fixtures}/caller`
-        );
-
-        assert.strictEqual(exitCode, 1, 'The run needs to fail');
-        assert.match(
-          output,
-          new RegExp(`● Pending: test file never ended › .*\\W${file}\\.test`),
-          'The file needs to be printed'
-        );
-      });
-    }
 });

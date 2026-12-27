@@ -1,6 +1,7 @@
 import process from 'node:process';
 import { runner } from '../../src/parsers/get-runner.js';
 import { ext, inspectCLI, inspectPoku, stripAnsi } from './capture-cli.test.js';
+import { runFixture } from './run-fixture.test.js';
 
 export const fixtures = 'test/__fixtures__/e2e/in-process-nested-run';
 
@@ -12,6 +13,13 @@ export const readFailedFiles = (output: string) =>
 
 export const readReturnedValue = (output: string) =>
   output.match(/^returned (.*)$/m)?.[1];
+
+export const runCaller = (scenario: string, isolation: string) =>
+  runFixture(
+    'in-process-nested-run/caller/caller',
+    `--isolation=${isolation}`,
+    { SCENARIO: scenario }
+  );
 
 export const runInProcess = async (scenario: string, options: string) => {
   const { exitCode, stdout, stderr } = await inspectPoku(

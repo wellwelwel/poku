@@ -1,0 +1,70 @@
+import process from 'node:process';
+import { setTimeout } from 'node:timers';
+import { inProcessFiles } from '../configs/in-process-file.js';
+import { activeRuns, GLOBAL } from '../configs/poku.js';
+import { retries } from '../configs/retry.js';
+import { format } from './format.js';
+
+const pendingMessage = format('● Pending: test file never ended').fail().bold();
+
+let isIdle = false;
+let isWatching = false;
+
+const noteIdleProcess = (): void => {
+  isIdle = true;
+
+  setTimeout(() => {
+    isIdle = false;
+  }, 1).unref();
+};
+
+const isEmittedByHand = (): boolean =>
+  '_exiting' in process && !process._exiting;
+
+const hasFailedRetry = (): boolean => {
+  if (!retries.tracker) return false;
+
+  const { openScopes, pendingReruns } = retries.tracker;
+
+  return (
+    pendingReruns.size > 0 ||
+    [...openScopes].some(({ attempt }) => attempt?.failed)
+  );
+};
+
+const endActiveRuns = (): void => {
+  if (activeRuns.count === 0 || isEmittedByHand()) return;
+
+  const { exitCode } = process;
+  const openFiles = [...inProcessFiles].reverse();
+  const [lastFile] = openFiles;
+  const isPending = isIdle && lastFile !== undefined;
+
+  let outputChunks: string[] = [];
+  let hasFailed = isPending || activeRuns.hasFailedRun || hasFailedRetry();
+
+  for (const file of openFiles) {
+    file.close();
+
+    outputChunks = GLOBAL.configs.quiet
+      ? []
+      : [...file.outputChunks, ...outputChunks];
+    hasFailed ||=
+      file.hasFailedRun || Boolean(process.exitCode) || hasFailedRetry();
+  }
+
+  if (isPending && !GLOBAL.configs.quiet)
+    outputChunks.push(`${pendingMessage} › ${lastFile.name}\n`);
+
+  process.stdout.write(outputChunks.join(''));
+  process.exitCode = exitCode || Number(hasFailed);
+};
+
+export const watchProcessEnd = (): void => {
+  if (isWatching) return;
+
+  isWatching = true;
+
+  process.on('beforeExit', noteIdleProcess);
+  process.on('exit', endActiveRuns);
+};

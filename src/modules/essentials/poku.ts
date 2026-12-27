@@ -144,6 +144,6 @@ export const poku = (async (
     return await run(targetPaths, configs, callingFile);
   } finally {
     if (callingFile) callingFile.endNestedRun();
-    else activeRuns.count--;
+    else if (--activeRuns.count === 0) activeRuns.hasFailedRun = false;
   }
 }) as Poku;

@@ -4,7 +4,7 @@ import type { ReporterPlugin } from '../@types/poku.js';
 import { spawn } from 'node:child_process';
 import { relative } from 'node:path';
 import { hrtime } from 'node:process';
-import { isLeftBehind } from '../configs/in-process-file.js';
+import { isLeftBehind, noteFailedRun } from '../configs/in-process-file.js';
 import { deepOptions, GLOBAL } from '../configs/poku.js';
 import { runner } from '../parsers/get-runner.js';
 import { timeoutMessage } from '../parsers/output.js';
@@ -20,16 +20,16 @@ export const runTestFile = async (
   runReporter?: ReturnType<ReporterPlugin>,
   origin?: RunOrigin
 ): Promise<boolean> => {
-  const callingFile = origin?.callingFile;
-
-  if (isLeftBehind(callingFile)) return false;
-
   const { configs } = GLOBAL;
 
   if (configs.isolation === 'none') {
     const { runTestInProcess } = await import('./run-test-in-process.js');
     return runTestInProcess(path, runReporter, origin);
   }
+
+  const callingFile = origin?.callingFile;
+
+  if (isLeftBehind(callingFile)) return false;
 
   const { cwd, reporter } = GLOBAL;
   const runtimeOptions = runner(path);
@@ -109,6 +109,7 @@ export const runTestFile = async (
 
       const result = timedOut ? false : code === 0;
 
+      if (!result) noteFailedRun(callingFile);
       if (showLogs && !isLeftBehind(callingFile))
         reportFileResult({
           reporter,

@@ -156,6 +156,26 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     return runStart <= firstFile;
   },
   timeout: () => run(['caller'], { timeout: 300 }),
+  'exiting-after-file': () =>
+    run(['nested/failing'], {
+      afterEach: () => {
+        process.exit(0);
+      },
+    }),
+  'exiting-after-isolated-suite': () =>
+    run([], {
+      plugins: [
+        {
+          setup: async () => {
+            await run(['nested/failing'], {
+              isolation: 'process',
+              plugins: [],
+            });
+            await run(['nested/exiting']);
+          },
+        },
+      ],
+    }),
   'run-after-timeout': async () => {
     await run(['caller'], {
       timeout: 300,
@@ -166,6 +186,20 @@ const scenarios: Record<string, () => Promise<unknown>> = {
       timeout: 0,
       reporter: 'poku',
     });
+  },
+  'isolated-run-after-timeout': async () => {
+    let hookCalls = 0;
+
+    await run(['caller'], { timeout: 500 });
+    await run(['nested/slow'], {
+      isolation: 'process',
+      timeout: 0,
+      beforeEach: () => {
+        hookCalls++;
+      },
+    });
+
+    return hookCalls;
   },
   'timeout-during-setup': () =>
     countDuringTimeout((count) => ({

@@ -2,7 +2,11 @@ import type { InProcessFile } from '../@types/in-process-file.js';
 import type { ReporterPlugin } from '../@types/poku.js';
 import { relative } from 'node:path';
 import { exit } from 'node:process';
-import { isLeftBehind, peekRunOrigin } from '../configs/in-process-file.js';
+import {
+  isLeftBehind,
+  noteFailedRun,
+  peekRunOrigin,
+} from '../configs/in-process-file.js';
 import { deepOptions, GLOBAL } from '../configs/poku.js';
 import { results } from '../configs/results.js';
 import { hasOnly } from '../parsers/get-arg.js';
@@ -66,6 +70,7 @@ export const runTests = (
     if (isReported && testPassed) ++results.passed;
     else if (isReported) {
       ++results.failed;
+      noteFailedRun(callingFile);
 
       if (configs.failFast) {
         if (showLogs) {
