@@ -24,3 +24,23 @@ await describe('Unhandled rejection output in isolated files', async () => {
       nodeAssert.match(output, /intercepted: \["unhandledRejection boom\\n"\]/);
     });
 });
+
+await describe('Uncaught exception output in isolated files', async () => {
+  await it('prints many errors without a warning of the runtime', async () => {
+    const result = await inspectPoku(`${fixtures}/many-errors.test.${ext}`);
+    const output = stripAnsi(result.stdout + result.stderr);
+
+    nodeAssert.strictEqual(result.exitCode, 1, output);
+    nodeAssert.match(output, /uncaughtException/);
+    nodeAssert.match(output, /boom 11/);
+    nodeAssert.doesNotMatch(output, /Warning/);
+  });
+
+  await it('does not end a test file that replaces its stderr stream', async () => {
+    const result = await inspectPoku(`${fixtures}/replaced.test.${ext}`);
+    const output = stripAnsi(result.stdout + result.stderr);
+
+    nodeAssert.strictEqual(result.exitCode, 1, output);
+    nodeAssert.match(output, /goes on after the error/);
+  });
+});
