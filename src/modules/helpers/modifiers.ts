@@ -1,8 +1,7 @@
-import type { Describe } from '../../@types/describe.js';
-import type { It } from '../../@types/it.js';
-import type { Modifier, Todo } from '../../@types/modifiers.js';
+import type { BlockRunner, Modifier, Todo } from '../../@types/modifiers.js';
 import type { AsyncTestCb, TestCb } from '../../@types/poku.js';
 import { exit } from 'node:process';
+import { inProcessFiles, trackBlock } from '../../configs/in-process-file.js';
 import { GLOBAL } from '../../configs/poku.js';
 import { checkNoOnly } from '../../parsers/callback.js';
 import { hasOnly } from '../../parsers/get-arg.js';
@@ -34,7 +33,7 @@ const assertOnlyEnabled = (message: string) => {
   exit(1);
 };
 
-export const createOnlyDescribe = (selectRunner: () => Describe): Modifier =>
+export const createOnlyDescribe = (selectRunner: () => BlockRunner): Modifier =>
   (async (
     messageOrCb: string | TestCb | AsyncTestCb,
     cb?: TestCb | AsyncTestCb
@@ -49,11 +48,15 @@ export const createOnlyDescribe = (selectRunner: () => Describe): Modifier =>
 
     const run = selectRunner();
 
-    if (typeof messageOrCb === 'string' && cb) return run(messageOrCb, cb);
-    if (typeof messageOrCb === 'function') return run(messageOrCb);
+    let block: Promise<void> | undefined;
+
+    if (typeof messageOrCb === 'string' && cb) block = run(messageOrCb, cb);
+    else if (typeof messageOrCb === 'function') block = run(messageOrCb);
+
+    return block && inProcessFiles.length > 0 ? trackBlock(block) : block;
   }) as Modifier;
 
-export const createOnlyIt = (selectRunner: () => It): Modifier =>
+export const createOnlyIt = (selectRunner: () => BlockRunner): Modifier =>
   (async (
     messageOrCb: string | TestCb | AsyncTestCb,
     cb?: TestCb | AsyncTestCb
@@ -64,6 +67,10 @@ export const createOnlyIt = (selectRunner: () => It): Modifier =>
 
     const run = selectRunner();
 
-    if (typeof messageOrCb === 'string' && cb) return run(messageOrCb, cb);
-    if (typeof messageOrCb === 'function') return run(messageOrCb);
+    let block: Promise<void> | undefined;
+
+    if (typeof messageOrCb === 'string' && cb) block = run(messageOrCb, cb);
+    else if (typeof messageOrCb === 'function') block = run(messageOrCb);
+
+    return block && inProcessFiles.length > 0 ? trackBlock(block) : block;
   }) as Modifier;

@@ -68,6 +68,29 @@ await describe('CommonJS and ESM bundles in the same process', async () => {
     );
   });
 
+  await it('wait for a CommonJS suite that cannot be awaited', async () => {
+    const { exitCode, stdout } = await runInProcess(
+      'late-failure.test.cjs assertion.test.cjs'
+    );
+
+    assert.strictEqual(exitCode, 1, 'The failing suite needs to exit with 1');
+    assert.match(
+      stripAnsi(stdout),
+      /PASS › 1 +FAIL › 1/,
+      'The failure needs to count for its own file'
+    );
+  });
+
+  await it('return the code of a CommonJS run whose file fakes the timers', async () => {
+    const { stdout } = await runInLibBuild('cjs-run-with-fake-timers.test.cjs');
+
+    assert.match(
+      stripAnsi(stdout),
+      /✔ CommonJS run returned 1/,
+      'The run needs to end instead of stopping without an answer'
+    );
+  });
+
   await it('print a CommonJS failure that happens after an ESM nested run', async () => {
     const { exitCode, stdout } = await runInLibBuild(
       'failure-after-nested-run.test.mjs'

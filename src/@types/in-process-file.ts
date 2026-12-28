@@ -20,13 +20,15 @@ export type InProcessFile = {
   outputChunks: string[];
   started: boolean;
   failed: boolean;
+  openBlocks: number;
   nestedRuns: number;
   hasFailedRun: boolean;
-  onNestedRunEnd: (() => void) | undefined;
+  onWorkEnd: (() => void) | undefined;
   restoreFileState: () => void;
   restoreTotals: (() => void) | undefined;
   restoreOptions: (() => void) | undefined;
   close: (this: InProcessFile) => void;
+  trackBlock: (this: InProcessFile, block: Promise<void>) => Promise<void>;
   startNestedRun: (this: InProcessFile) => void;
   endNestedRun: (this: InProcessFile) => void;
   restoreOuterListener: (

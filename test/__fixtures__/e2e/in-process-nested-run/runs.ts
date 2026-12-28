@@ -2,7 +2,7 @@ import type { Configs } from '../../../../src/@types/poku.js';
 import { extname, resolve } from 'node:path';
 import process from 'node:process';
 import { setTimeout } from 'node:timers';
-import { exit, poku, retry, sleep } from '../../../../src/modules/index.js';
+import { exit, it, poku, retry, sleep } from '../../../../src/modules/index.js';
 import { createReporter } from '../../../../src/modules/plugins.js';
 
 const fixtures = 'test/__fixtures__/e2e/in-process-nested-run';
@@ -156,6 +156,10 @@ const scenarios: Record<string, () => Promise<unknown>> = {
     return runStart <= firstFile;
   },
   timeout: () => run(['caller'], { timeout: 300 }),
+  'test-in-hook': () =>
+    run(['other/passing'], {
+      beforeEach: () => it('test in a hook', () => sleep(10)),
+    }),
   'exiting-after-file': () =>
     run(['nested/failing'], {
       afterEach: () => {
