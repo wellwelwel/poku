@@ -34,3 +34,4 @@ fi
 
 tsc --noEmit
 tsc -p test
+tstyche --root test
