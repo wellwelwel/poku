@@ -3,11 +3,22 @@ sidebar_position: 8
 tags: [plugin, assertions, retry, polling, async]
 ---
 
+import { History } from '@site/src/components/History';
+
 # Assertion Capture
 
 > `captureAssertions(callback): Promise<AssertionCaptureResult>`
 
 Plugins that implement polling can evaluate an assertion attempt without immediately reporting its assertions or failing the process. Import `captureAssertions` from `poku/plugins`.
+
+<History
+  records={[
+    {
+      version: '4.6.0',
+      changes: ['Introduce assertion capture for plugins.'],
+    },
+  ]}
+/>
 
 ```ts
 import { assert } from 'poku';

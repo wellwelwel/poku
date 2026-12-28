@@ -22,7 +22,6 @@ import { History } from '@site/src/components/History';
 ```ts
 import {
   definePlugin,
-  composeScopeHooks,
   createReporter,
   inspectPoku,
   findFileFromStack,
@@ -61,12 +60,12 @@ See [Creating Plugins](/docs/documentation/plugins/creating-plugins) for the ful
   ]}
 />
 
-Composes a per-test scope hook provider into the active runtime chain used by `it` execution.
+Composes a per-test scope hook provider into the active runtime chain used by `it` execution. It comes from the `@pokujs/scope-hooks` package.
 
 Use this when your plugin needs scoped async context or scoped cleanup logic under concurrent test callbacks.
 
 ```ts
-import { composeScopeHooks } from 'poku/plugins';
+import { composeScopeHooks } from '@pokujs/scope-hooks';
 
 composeScopeHooks({
   name: '@acme/my-plugin.scope-hooks',
@@ -177,7 +176,9 @@ import type {
   ReporterPlugin,
   ReporterEvents,
   InspectCLIResult,
-  ScopeHookProvider,
-  ScopeHooks,
+  ScopeHook,
+  ValueSerializer,
+  AssertionCaptureContext,
+  AssertionCaptureResult,
 } from 'poku/plugins';
 ```
