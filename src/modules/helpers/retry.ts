@@ -1,7 +1,6 @@
 import type { RetryAttempt, RetryConfig } from '../../@types/retry.js';
 import process from 'node:process';
 import { peekAssertionCapture } from '../../configs/assertion-capture.js';
-import { inProcessFiles, trackBlock } from '../../configs/in-process-file.js';
 import { GLOBAL } from '../../configs/poku.js';
 import { captureAssertions } from '../../services/assertion-capture.js';
 import { failCurrentScope, hoistError } from '../../services/failures.js';
@@ -57,11 +56,8 @@ export const retry = async (
   const attempts = typeof config === 'number' ? config : config.attempts;
   const delay = typeof config === 'number' ? 0 : (config.delay ?? 0);
 
-  if (peekAssertionCapture()) {
-    const block = retryInsideCapture(attempts, delay, callback);
-
-    return inProcessFiles.length > 0 ? trackBlock(block) : block;
-  }
+  if (peekAssertionCapture())
+    return retryInsideCapture(attempts, delay, callback);
 
   const tracker = trackRetries();
   const scope = openRetryScope(tracker);

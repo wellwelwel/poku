@@ -54,12 +54,6 @@ function close(this: InProcessFile): void {
   restoreOptions(this);
 }
 
-function hold(this: InProcessFile): void {
-  this.openBlocks++;
-
-  setImmediate(endBlock, this);
-}
-
 function trackBlock(this: InProcessFile, block: Promise<void>): Promise<void> {
   this.openBlocks++;
 
@@ -129,12 +123,10 @@ export const openInProcessFile = (
     nestedRuns: 0,
     hasFailedRun: false,
     onWorkEnd: undefined,
-    onProcessIdle: undefined,
     restoreFileState: isolateFileState(),
     restoreTotals: undefined,
     restoreOptions: undefined,
     close,
-    hold,
     trackBlock,
     startNestedRun,
     endNestedRun,

@@ -1,7 +1,11 @@
 const timers = require('node:timers');
-const { it, retry } = require('../../../../../lib/modules/index.cjs');
+const { beforeEach, it } = require('../../../../../lib/modules/index.cjs');
 
 process.nextTick = () => {};
 timers.setImmediate = () => {};
 
-retry(1, () => it('test that fakes the timers', () => {}));
+beforeEach(() => {
+  throw new Error('hook failure');
+});
+
+it('test that fakes the timers', () => {});

@@ -1,6 +1,5 @@
 import type { InProcessFile } from '../@types/in-process-file.js';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { retries } from '../configs/retry.js';
 import { watchProcessEnd } from './in-process-end.js';
 
 const callingFileReactionTime = 10;
@@ -15,25 +14,17 @@ export const hasOpenWork = ({
   openBlocks,
   nestedRuns,
 }: InProcessFile): boolean =>
-  nestedRuns > 0 ||
-  (!origin.callingFile && (openBlocks > 0 || retries.tracker !== undefined));
+  nestedRuns > 0 || (openBlocks > 0 && !origin.callingFile);
 
-const waitForWorkOrIdle = async (file: InProcessFile): Promise<boolean> => {
+const waitForChange = async (file: InProcessFile): Promise<void> => {
   const { nestedRuns } = file;
 
-  watchProcessEnd();
-
-  const isIdle = await new Promise<boolean>((resolve) => {
-    file.onWorkEnd = () => resolve(false);
-    file.onProcessIdle = () => resolve(true);
+  await new Promise<void>((resolve) => {
+    file.onWorkEnd = resolve;
   });
-
-  file.onProcessIdle = undefined;
 
   if (file.nestedRuns < nestedRuns) await sleep(callingFileReactionTime);
   else await waitForReaction();
-
-  return isIdle;
 };
 
 export const handOverBlocks = (file: InProcessFile): void => {
@@ -47,7 +38,7 @@ export const handOverBlocks = (file: InProcessFile): void => {
 };
 
 export const waitForOpenWork = async (file: InProcessFile): Promise<void> => {
-  let isIdle = false;
+  watchProcessEnd();
 
-  while (!isIdle && hasOpenWork(file)) isIdle = await waitForWorkOrIdle(file);
+  while (hasOpenWork(file)) await waitForChange(file);
 };

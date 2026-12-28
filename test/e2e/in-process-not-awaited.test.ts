@@ -6,7 +6,6 @@ import {
 import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
 import { it } from '../../src/modules/helpers/it.js';
-import { getRuntime } from '../../src/parsers/get-runtime.js';
 
 const fixtures = 'test/__fixtures__/e2e/in-process-not-awaited';
 
@@ -26,14 +25,12 @@ await describe('Suites and tests that nothing awaits', async () => {
       { scenario: 'suite that awaits none of its tests' },
       { scenario: 'function with consecutive tests' },
       { scenario: 'test before a failure of the file' },
-      { scenario: 'retry without tests' },
-      { scenario: 'retry with a delay' },
-      { scenario: 'captured retry with a delay' },
       { scenario: 'test that starts after other steps' },
       { scenario: 'test that goes on when the process is about to end' },
+      { scenario: 'test that emits the end of the process by hand' },
       { scenario: 'test whose hook fails' },
-      { scenario: 'run of a hanging file' },
       { scenario: 'test beside a run' },
+      { scenario: 'code that goes on after a run' },
       { scenario: 'only test', options: '--only' },
       { scenario: 'only suite', options: '--only' },
       { scenario: 'slow test', options: '--timeout=1000' },
@@ -58,12 +55,7 @@ await describe('Suites and tests that nothing awaits', async () => {
       });
     }
 
-    for (const scenario of [
-      'passing test',
-      'hanging test',
-      'hanging test beside a slow listener',
-      'test that fakes the ticks',
-    ]) {
+    for (const scenario of ['passing test', 'test that fakes the ticks']) {
       await it(`let the run pass: ${scenario}, with ${isolation} isolation`, async () => {
         const { exitCode, output } = await runLoose(
           scenario,
@@ -94,24 +86,6 @@ await describe('Suites and tests that nothing awaits', async () => {
     );
   });
 
-  await it('do not repeat the time limit of the file around them', async () => {
-    const { output } = await runScenario(
-      '',
-      `${fixtures}/pending --isolation=none --timeout=1000`
-    );
-
-    assert.match(
-      output,
-      /Timeout: test file exceeded 1000ms limit\n/,
-      'The result of the file needs to show the time limit'
-    );
-    assert.doesNotMatch(
-      output,
-      /Timeout: .*Timeout: /,
-      'The time limit must not be shown twice'
-    );
-  });
-
   for (const scenario of [
     'test that clears the exit code',
     'failed test before one that ends the process',
@@ -138,50 +112,9 @@ await describe('Suites and tests that nothing awaits', async () => {
     );
   });
 
-  await it('do not change the code of a later file that ends the process', async () => {
-    const { exitCode } = await runScenario(
-      'hanging test',
-      `${fixtures}/loose ${fixtures}/exiting --isolation=none`
-    );
-
-    assert.strictEqual(exitCode, 0, 'The code of the file needs to be kept');
-  });
-
-  await it('fail the run when a nested run that they started never ends', async () => {
-    const { exitCode, output } = await runLoose(
-      'run that never ends',
-      '--isolation=none'
-    );
-
-    assert.strictEqual(exitCode, 1, 'The run needs to fail');
-    assert.match(
-      output,
-      /Pending: test file never ended › .*loose/,
-      'The output needs to name the file that never ended'
-    );
-  });
-
-  if (getRuntime() !== 'deno')
-    await it('fail the run when the file around them never ends', async () => {
-      const { exitCode, output } = await runScenario(
-        '',
-        `${fixtures}/pending ${fixtures}/healthy --isolation=none`
-      );
-
-      assert.strictEqual(exitCode, 1, 'The run needs to fail');
-      assert.match(
-        output,
-        /Pending: test file never ended › .*pending/,
-        'The run must not stop in silence'
-      );
-    });
-
-  if (getRuntime() === 'node')
-    await it('fail the run instead of holding it when their file stops the clock', async () => {
-      const { exitCode, output } = await runLoose(
-        'run while the clock is stopped',
-        '--isolation=none'
-      );
+  for (const scenario of ['hanging test', 'run that never ends']) {
+    await it(`fail the run when they never end: ${scenario}`, async () => {
+      const { exitCode, output } = await runLoose(scenario, '--isolation=none');
 
       assert.strictEqual(exitCode, 1, 'The run needs to fail');
       assert.match(
@@ -190,31 +123,13 @@ await describe('Suites and tests that nothing awaits', async () => {
         'The output needs to name the file that never ended'
       );
     });
+  }
 
-  await it('end with a retry that finishes beside a run', async () => {
-    const { exitCode, output } = await runLoose(
-      'retry that ends beside a run',
-      '--isolation=none --timeout=1000'
-    );
-
-    assert.strictEqual(exitCode, 0, 'The run needs to pass');
-    assert.match(
-      output,
-      /PASS › 2 +FAIL › 0/,
-      'A retry that has ended must not hold its file'
-    );
-  });
-
-  for (const { scenario, options = '' } of [
-    { scenario: 'test beside an open timer', options: '--timeout=1000' },
-    { scenario: 'retry beside an open timer', options: '--timeout=1000' },
-    { scenario: 'run that times out', options: '--timeout=1000' },
-    { scenario: 'test that opens a timer when the process is about to end' },
-  ]) {
+  for (const scenario of ['test beside an open timer', 'run that times out']) {
     await it(`do not hold the next file with what they leave open: ${scenario}`, async () => {
       const { exitCode, output } = await runLoose(
         scenario,
-        `--isolation=none ${options}`
+        '--isolation=none --timeout=1000'
       );
 
       assert.strictEqual(exitCode, 0, 'The run needs to pass');

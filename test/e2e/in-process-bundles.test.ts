@@ -86,7 +86,7 @@ await describe('CommonJS and ESM bundles in the same process', async () => {
 
     assert.match(
       stripAnsi(stdout),
-      /✔ CommonJS run returned 0/,
+      /✔ CommonJS run returned 1/,
       'The run needs to end instead of stopping without an answer'
     );
   });

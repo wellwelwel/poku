@@ -31,7 +31,7 @@ export const isolateFileState = (): (() => void) => {
     stderr.write = stderrWrite;
     errorHoist.failed = failed;
     GLOBAL.runAsOnly = runAsOnly;
-    retries.tracker = tracker?.openScopes.size ? tracker : undefined;
+    retries.tracker = tracker;
     each.before = before;
     each.after = after;
     Object.assign(uncaughtErrors, outerUncaughtErrors);

@@ -6,10 +6,6 @@ import type {
 } from '../@types/retry.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import process from 'node:process';
-import {
-  inProcessFiles,
-  peekInProcessFile,
-} from '../configs/in-process-file.js';
 import { findLatestRetry, findOpenScope, retries } from '../configs/retry.js';
 
 const failReruns = ({ pendingReruns }: RetryTracker): void => {
@@ -69,7 +65,6 @@ export const closeRetryScope = (
   storage.disable();
 
   if (retries.tracker === tracker) retries.tracker = undefined;
-  if (inProcessFiles.length > 0) peekInProcessFile()?.hold();
 };
 
 const hasRepeated = (attempts: RetryAttempts): boolean =>
