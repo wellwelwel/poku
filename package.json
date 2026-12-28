@@ -67,6 +67,7 @@
     "rollup": "^4.61.1",
     "rollup-plugin-dts": "^6.4.1",
     "rollup-plugin-esbuild": "^6.2.1",
+    "tstyche": "^8.1.0",
     "tsx": "^4.22.4",
     "typescript": "^6.0.3"
   },
