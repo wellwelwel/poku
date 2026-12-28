@@ -4,10 +4,33 @@ tags: [reporter, custom, plugin, output, format, events]
 ---
 
 import { FAQ } from '@site/src/components/FAQ';
+import { History } from '@site/src/components/History';
 
 # 📊 Custom Reporters
 
 **Poku** ships with built-in reporters (`poku`, `dot`, `compact`, `focus`, `classic`). See the [reporter option](/docs/documentation/poku/options/reporter) for details. You can also create your own reporter to fully control test output.
+
+<History
+  records={[
+    {
+      version: '4.6.0',
+      changes: [
+        <>
+          Send assertion events to custom reporters with{' '}
+          <code>isolation: 'none'</code>.
+        </>,
+      ],
+    },
+    {
+      version: '4.4.0',
+      changes: [
+        <>
+          Add <code>onRetryStart</code> and <code>onRetryEnd</code> events.
+        </>,
+      ],
+    },
+  ]}
+/>
 
 > `createReporter(events: ReporterEvents): ReporterPlugin`
 
@@ -72,6 +95,12 @@ type ReporterPlugin = (configs?: Configs) => {
   onSkipFile: (options: { message: string }) => void;
   onSkipModifier: (options: { message: string }) => void;
   onTodoModifier: (options: { message: string }) => void;
+  onRetryStart: (options: { attempt: number; total: number }) => void;
+  onRetryEnd: (options: {
+    attempt: number;
+    total: number;
+    success: boolean;
+  }) => void;
   onFileStart: (options: { path: Path }) => void;
   onFileResult: (options: {
     status: boolean;
@@ -87,6 +116,10 @@ type ReporterPlugin = (configs?: Configs) => {
 `ReporterEvents` is `Partial<ReturnType<ReporterPlugin>>`. You can provide any subset of the event handlers.
 
 ## Event Reference
+
+With process isolation, which is the default, a custom reporter only receives the events of the run and of its files: `onRunStart`, `onFileStart`, `onFileResult`, `onRunResult`, and `onExit`. The results of each test arrive as text in the `output` of `onFileResult`, which leaves out what `console.log` prints unless the file fails or [`debug`](/docs/documentation/poku/options/debug) is enabled.
+
+With [`isolation: 'none'`](/docs/documentation/poku/options/isolation), it receives every event.
 
 <FAQ title='Suite Events' open>
 
@@ -239,6 +272,33 @@ Called when a `todo` modifier is used.
 ```ts
 type options = {
   message: string;
+};
+```
+
+</FAQ>
+
+<FAQ title='Retry Events'>
+
+### `onRetryStart(options)`
+
+Called when an attempt of a [`retry`](/docs/documentation/helpers/retry) block starts.
+
+```ts
+type options = {
+  attempt: number;
+  total: number;
+};
+```
+
+### `onRetryEnd(options)`
+
+Called when an attempt of a `retry` block ends.
+
+```ts
+type options = {
+  attempt: number;
+  total: number;
+  success: boolean;
 };
 ```
 
