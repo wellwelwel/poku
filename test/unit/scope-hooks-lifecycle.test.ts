@@ -134,4 +134,69 @@ describe('Scope hook lifecycle regressions', async () => {
     }
     nodeAssert.strictEqual(calls, 1);
   });
+
+  await it('reports a test inside a scope once', async () => {
+    const originalHooks = scopeGlobals[scopeHooksKey];
+    const { onItStart, onItEnd } = GLOBAL.reporter;
+    const calls: string[] = [];
+
+    scopeGlobals[scopeHooksKey] = {
+      createHolder: () => ({ scope: undefined }),
+      runScoped: async (_holder: unknown, callback: () => Promise<void>) => {
+        await callback();
+        calls.push('dispose');
+      },
+    };
+
+    GLOBAL.reporter.onItStart = () => {
+      calls.push('start');
+    };
+
+    GLOBAL.reporter.onItEnd = () => {
+      calls.push('end');
+    };
+
+    try {
+      await itBase('scoped test', () => {
+        calls.push('body');
+      });
+    } finally {
+      scopeGlobals[scopeHooksKey] = originalHooks;
+      GLOBAL.reporter.onItStart = onItStart;
+      GLOBAL.reporter.onItEnd = onItEnd;
+    }
+
+    nodeAssert.deepStrictEqual(calls, ['start', 'body', 'dispose', 'end']);
+  });
+
+  await it('fails a test whose scope cannot be created', async () => {
+    const originalHooks = scopeGlobals[scopeHooksKey];
+    const originalConsoleError = console.error;
+    const previousExitCode = process.exitCode;
+    const creationError = new Error('scope creation failed');
+    const errors: unknown[] = [];
+
+    let exitCode: unknown;
+
+    console.error = (error: unknown) => errors.push(error);
+
+    scopeGlobals[scopeHooksKey] = {
+      createHolder: () => {
+        throw creationError;
+      },
+      runScoped: async () => {},
+    };
+
+    try {
+      await itBase(() => {});
+      exitCode = process.exitCode;
+    } finally {
+      scopeGlobals[scopeHooksKey] = originalHooks;
+      process.exitCode = previousExitCode ?? 0;
+      console.error = originalConsoleError;
+    }
+
+    nodeAssert.deepStrictEqual(errors, [creationError]);
+    nodeAssert.strictEqual(exitCode, 1);
+  });
 });
