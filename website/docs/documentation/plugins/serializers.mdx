@@ -3,11 +3,22 @@ sidebar_position: 7
 tags: [plugin, serializer, assertions, output]
 ---
 
+import { History } from '@site/src/components/History';
+
 # Value Serializers
 
 > registerSerializer(serializer): () => void
 
 Plugins can customize assertion output for objects through `registerSerializer` from `poku/plugins`. The registry is empty by default. Core does not recognize DOM nodes or inspect DOM-specific properties.
+
+<History
+  records={[
+    {
+      version: '4.6.0',
+      changes: ['Introduce value serializers for plugins.'],
+    },
+  ]}
+/>
 
 ```ts
 import { registerSerializer } from 'poku/plugins';
