@@ -12,14 +12,13 @@ import { loadedFiles } from '../configs/loaded-files.js';
 import { GLOBAL } from '../configs/poku.js';
 import { timeoutMessage } from '../parsers/output.js';
 import { afterEach, beforeEach } from './each.js';
+import { failFile, keepFailure, openInProcessFile } from './in-process-file.js';
 import {
-  failFile,
+  handOverBlocks,
   hasOpenWork,
-  keepFailure,
-  openInProcessFile,
   waitForOpenWork,
   waitForReaction,
-} from './in-process-file.js';
+} from './in-process-work.js';
 import { failPendingReruns } from './retry.js';
 import { reportFileResult } from './run-test-common.js';
 
@@ -107,7 +106,6 @@ export const runTestInProcess = async (
   let timedOut = false;
   let killTimer: ReturnType<typeof setTimeout> | undefined;
   let timeLimit: Promise<never> | undefined;
-  let result = true;
 
   const recordError = (error: unknown): void => {
     if (timedOut) outputChunks.push(timeoutMessage(configs.timeout!));
@@ -117,7 +115,7 @@ export const runTestInProcess = async (
       outputChunks.push(`${formatted}\n`);
     }
 
-    result = false;
+    failFile(inProcessFile);
   };
 
   try {
@@ -144,23 +142,22 @@ export const runTestInProcess = async (
   if (hasOpenWork(inProcessFile) && !timedOut && !isLeftBehind(callingFile)) {
     keepFailure(inProcessFile);
 
-    try {
-      await withinLimit(waitForOpenWork(inProcessFile), timeLimit);
-    } catch (error) {
-      recordError(error);
-    }
+    await withinLimit(waitForOpenWork(inProcessFile), timeLimit).catch(
+      recordError
+    );
   }
 
   const isReported = !isLeftBehind(callingFile);
 
   if (isReported) failPendingReruns();
-  if (process.exitCode || inProcessFile.failed) result = false;
-  if (!result) failFile(inProcessFile);
+  if (process.exitCode) failFile(inProcessFile);
+  if (!timedOut) handOverBlocks(inProcessFile);
   if (killTimer) clearTimeout(killTimer);
 
   inProcessFile.close();
 
   const end = process.hrtime(start);
+  const result = !inProcessFile.failed;
 
   if (showLogs && isReported)
     reportFileResult({

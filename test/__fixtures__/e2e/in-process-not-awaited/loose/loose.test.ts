@@ -1,4 +1,8 @@
+import type { Configs } from '../../../../../src/@types/poku.js';
+import { once } from 'node:events';
+import { syncBuiltinESMExports } from 'node:module';
 import process from 'node:process';
+import timers from 'node:timers/promises';
 import {
   assert,
   beforeEach,
@@ -9,6 +13,11 @@ import {
   sleep,
 } from '../../../../../src/modules/index.js';
 import { captureAssertions } from '../../../../../src/modules/plugins.js';
+
+const fixtures = 'test/__fixtures__/e2e/in-process-not-awaited';
+
+const run = (path: string, configs?: Configs) =>
+  poku(`${fixtures}/${path}`, { ...configs, noExit: true });
 
 const pass = async () => {
   await sleep(50);
@@ -22,6 +31,11 @@ const fail = async () => {
 
 const failAtOnce = () => {
   assert.ok(false, 'failure');
+};
+
+const endProcess = async () => {
+  await pass();
+  process.exit(0);
 };
 
 const scenarios: Record<string, () => unknown> = {
@@ -53,6 +67,13 @@ const scenarios: Record<string, () => unknown> = {
 
     return it('test', () => {});
   },
+  'test that goes on when the process is about to end': () =>
+    it('late test', async () => {
+      await once(process, 'beforeExit');
+      await pass();
+      await once(process, 'beforeExit');
+      await fail();
+    }),
   'test before a failure of the file': () => {
     it('late test', fail);
     failAtOnce();
@@ -70,16 +91,30 @@ const scenarios: Record<string, () => unknown> = {
   'run of a hanging file': () =>
     it('late test', async () => {
       await sleep(50);
-      await poku('test/__fixtures__/e2e/in-process-not-awaited/hanging', {
-        noExit: true,
-      });
+      await run('hanging');
       await fail();
     }),
+  'test beside a run': async () => {
+    it('late test', async () => {
+      await sleep(200);
+      assert.ok(false, 'late failure');
+    });
+
+    await run('hanging');
+  },
+  'run whose test fails after it': () => run('failing'),
+  'run that times out': async () => {
+    assert.strictEqual(await run('lasting', { timeout: 50 }), 1);
+  },
+  'run while the clock is stopped': () => {
+    run('healthy');
+    Object.assign(timers, { setTimeout: () => new Promise(() => {}) });
+    syncBuiltinESMExports();
+  },
   'run that never ends': () =>
     it('late test', async () => {
       await sleep(50);
-      await poku('test/__fixtures__/e2e/in-process-not-awaited/healthy', {
-        noExit: true,
+      await run('healthy', {
         plugins: [{ setup: () => new Promise(() => {}) }],
       });
     }),
@@ -88,15 +123,18 @@ const scenarios: Record<string, () => unknown> = {
   'slow test': () => it('slow test', () => sleep(2000)),
   'retry that ends beside a run': () =>
     it('late test', async () => {
-      await Promise.all([
-        retry(1, pass),
-        poku('test/__fixtures__/e2e/in-process-not-awaited/healthy', {
-          noExit: true,
-        }),
-      ]);
+      await Promise.all([retry(1, pass), run('healthy')]);
     }),
   'passing test': () => it('late test', pass),
   'hanging test': () => it('hanging test', () => new Promise(() => {})),
+  'hanging test beside a slow listener': () =>
+    it('hanging test', async () => {
+      await pass();
+      process.on('beforeExit', () => {
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5);
+      });
+      await new Promise(() => {});
+    }),
   'test that clears the exit code': () => {
     process.exitCode = 1;
 
@@ -104,6 +142,15 @@ const scenarios: Record<string, () => unknown> = {
       await pass();
       process.exitCode = 0;
     });
+  },
+  'failed test before one that ends the process': () => {
+    it('failed test', failAtOnce);
+    it('late test', endProcess);
+  },
+  'failure of the file after a test that ends the process': () => {
+    it('late test', endProcess);
+
+    throw new Error('failure');
   },
   'test that fakes the ticks': () => {
     process.nextTick = () => {};
@@ -115,6 +162,16 @@ const scenarios: Record<string, () => unknown> = {
 
     return it('late test', pass);
   },
+  'retry beside an open timer': () => {
+    setTimeout(() => {}, 2000);
+
+    return retry(1, pass);
+  },
+  'test that opens a timer when the process is about to end': () =>
+    it('late test', async () => {
+      await once(process, 'beforeExit');
+      setTimeout(() => process.exit(0), 2000);
+    }),
   'exiting test': () =>
     it('late test', async () => {
       await pass();

@@ -23,9 +23,8 @@ export type InProcessFile = {
   openBlocks: number;
   nestedRuns: number;
   hasFailedRun: boolean;
-  onBlockEnd: (() => void) | undefined;
+  onWorkEnd: (() => void) | undefined;
   onProcessIdle: (() => void) | undefined;
-  onNestedRunEnd: (() => void) | undefined;
   restoreFileState: () => void;
   restoreTotals: (() => void) | undefined;
   restoreOptions: (() => void) | undefined;

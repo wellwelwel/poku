@@ -3,7 +3,6 @@ import type { ReporterPlugin } from '../@types/plugin.js';
 import type { UncaughtErrorListener } from '../@types/uncaught-errors.js';
 import process from 'node:process';
 import timers from 'node:timers';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { errorHoist } from '../configs/error-hoist.js';
 import { inProcessFiles, noteFailedRun } from '../configs/in-process-file.js';
 import { activeRuns } from '../configs/poku.js';
@@ -17,8 +16,6 @@ import {
 import { removeUncaughtErrorListener } from './uncaught-errors.js';
 
 const { setImmediate } = timers;
-const callingFileReactionTime = 10;
-const reactionSteps = 25;
 
 const restoreOptions = (file: InProcessFile): void => {
   file.restoreOptions?.();
@@ -27,7 +24,8 @@ const restoreOptions = (file: InProcessFile): void => {
 
 const endBlock = (file: InProcessFile): void => {
   file.openBlocks--;
-  file.onBlockEnd?.();
+
+  if (file.openBlocks === 0) file.onWorkEnd?.();
 };
 
 const closeNestedFiles = (file: InProcessFile): void => {
@@ -91,7 +89,7 @@ function endNestedRun(this: InProcessFile): void {
     restoreOptions(this);
   }
 
-  this.onNestedRunEnd?.();
+  this.onWorkEnd?.();
 }
 
 function restoreOuterListener(
@@ -130,9 +128,8 @@ export const openInProcessFile = (
     openBlocks: 0,
     nestedRuns: 0,
     hasFailedRun: false,
-    onBlockEnd: undefined,
+    onWorkEnd: undefined,
     onProcessIdle: undefined,
-    onNestedRunEnd: undefined,
     restoreFileState: isolateFileState(),
     restoreTotals: undefined,
     restoreOptions: undefined,
@@ -157,47 +154,10 @@ export const failFile = (file: InProcessFile): void => {
   watchProcessEnd();
 };
 
-export const waitForReaction = async (): Promise<void> => {
-  for (let step = 0; step < reactionSteps; step++) await undefined;
-};
-
 export const keepFailure = (file: InProcessFile): void => {
-  if (file.nestedRuns === 0 || !process.exitCode) return;
+  if (!process.exitCode) return;
 
   failFile(file);
 
   if (inProcessFiles[inProcessFiles.length - 1] !== file) process.exitCode = 0;
-};
-
-export const hasOpenWork = ({
-  openBlocks,
-  nestedRuns,
-}: InProcessFile): boolean =>
-  openBlocks > 0 || nestedRuns > 0 || retries.tracker !== undefined;
-
-const waitForNestedRun = async (file: InProcessFile): Promise<void> => {
-  await new Promise<void>((resolve) => {
-    file.onNestedRunEnd = resolve;
-  });
-  await sleep(callingFileReactionTime);
-};
-
-const waitForBlock = async (file: InProcessFile): Promise<boolean> => {
-  watchProcessEnd();
-
-  const isIdle = await new Promise<boolean>((resolve) => {
-    file.onBlockEnd = () => resolve(false);
-    file.onProcessIdle = () => resolve(true);
-  });
-
-  await waitForReaction();
-
-  return isIdle;
-};
-
-export const waitForOpenWork = async (file: InProcessFile): Promise<void> => {
-  while (hasOpenWork(file)) {
-    if (file.nestedRuns > 0) await waitForNestedRun(file);
-    else if (await waitForBlock(file)) return;
-  }
 };

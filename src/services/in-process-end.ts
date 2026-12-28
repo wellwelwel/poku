@@ -11,13 +11,26 @@ const { setImmediate, setTimeout } = timers;
 
 let isIdle = false;
 let isWatching = false;
+let hasNothingLeft = false;
+
+const checkAnotherTurn = (): void => {
+  setImmediate(() => {
+    hasNothingLeft = true;
+
+    setTimeout(() => {
+      hasNothingLeft = false;
+    }, 1).unref();
+  });
+};
 
 const noteIdleProcess = (): void => {
   const lastFile = inProcessFiles[inProcessFiles.length - 1];
 
   if (lastFile?.nestedRuns === 0 && lastFile.onProcessIdle) {
-    lastFile.onProcessIdle();
-    setImmediate(() => {});
+    if (hasNothingLeft) lastFile.onProcessIdle();
+
+    hasNothingLeft = false;
+    checkAnotherTurn();
     return;
   }
 
