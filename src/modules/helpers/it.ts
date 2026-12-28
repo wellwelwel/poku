@@ -1,7 +1,9 @@
+import type { AssertionCaptureState } from '../../@types/assertion-capture.js';
 import type { ErrorHoist } from '../../@types/error-hoist.js';
-import type { It } from '../../@types/it.js';
+import type { It, TestRun, TestScope } from '../../@types/it.js';
 import type { ScopeHook } from '../../@types/plugin.js';
 import type { TestCb } from '../../@types/poku.js';
+import type { UncaughtErrorListener } from '../../@types/uncaught-errors.js';
 import process from 'node:process';
 import {
   assertionCapture,
@@ -44,157 +46,140 @@ import { createOnlyIt, skip, todo } from './modifiers.js';
 const SCOPE_HOOKS_KEY = Symbol.for('@pokujs/poku.test-scope-hooks');
 const globalScope: Record<symbol, ScopeHook | undefined> = globalThis;
 
+const recordFailure = (test: TestRun, error: unknown): void => {
+  failCurrentScope(error);
+
+  if (peekRetryAttempt()) return;
+
+  test.success = false;
+  reportNativeError(error);
+};
+
+const createUncaughtErrorListener = (
+  test: TestRun,
+  originCapture: AssertionCaptureState | undefined
+): UncaughtErrorListener => {
+  const retryScope = retries.tracker?.storage.getStore();
+
+  const onUncaughtError = (error: unknown): void => {
+    if (peekInProcessFile()?.restoreOuterListener(onUncaughtError)) return;
+
+    if (originCapture && !peekOriginCapture()) {
+      reportNativeError(error);
+      return;
+    }
+
+    if (failBlockBeside(retryScope) || failLatestRetry(retryScope)) return;
+
+    insideRetryScope(retryScope, () => recordFailure(test, error));
+  };
+
+  return onUncaughtError;
+};
+
+const runInsideScope = async (
+  hooks: ScopeHook,
+  test: TestRun,
+  callback: TestCb
+): Promise<void> => {
+  try {
+    await hooks.runScoped(hooks.createHolder(), (parameters) =>
+      itBase(callback, undefined, { test, parameters })
+    );
+  } catch (error) {
+    if (test.hookFailed) throw error;
+
+    recordFailure(test, error);
+  }
+};
+
 export const itBase = async (
   titleOrCallback: string | TestCb,
-  callback?: TestCb
+  callback?: TestCb,
+  scope?: TestScope
 ): Promise<void> => {
-  let increasedDepth = false;
+  const title = getTitle(titleOrCallback);
+  const hasTitle = typeof title === 'string';
+  const testCallback = getCallback(hasTitle ? callback : titleOrCallback)!;
+  const hooks = scope ? undefined : globalScope[SCOPE_HOOKS_KEY];
+  const test = scope?.test ?? { success: true, duration: 0, hookFailed: false };
+
+  if (!scope) GLOBAL.reporter.onItStart({ title });
+  if (hasTitle) indentation.itDepth++;
 
   try {
-    const title = getTitle(titleOrCallback);
-    const hasTitle = typeof title === 'string';
-    const testCallback = getCallback(hasTitle ? callback : titleOrCallback);
-
-    let success = true;
-    let hookFailed = false;
-    let duration = 0;
-
-    GLOBAL.reporter.onItStart({ title });
-
-    if (hasTitle) {
-      indentation.itDepth++;
-      increasedDepth = true;
-    }
-
-    const hooks = globalScope[SCOPE_HOOKS_KEY];
-
-    const recordFailure = (error: unknown): void => {
-      failCurrentScope(error);
-
-      if (peekRetryAttempt()) return;
-
-      success = false;
-      reportNativeError(error);
-    };
-
-    const runHook = (hook: () => unknown): unknown => {
-      const fail = (error: unknown): never => {
-        hookFailed = true;
-        throw error;
-      };
-
+    if (hooks) await runInsideScope(hooks, test, testCallback);
+    else {
       try {
-        const result = hook();
+        if (typeof each.before.cb === 'function') {
+          const beforeResult = each.before.cb();
 
-        return result instanceof Promise ? result.catch(fail) : result;
-      } catch (error) {
-        return fail(error);
-      }
-    };
-
-    const reportResult = (): void => {
-      if (!title) return;
-
-      indentation.itDepth--;
-      increasedDepth = false;
-      GLOBAL.reporter.onItEnd({ title, duration, success });
-    };
-
-    const runWithOptionalScope = async (
-      run: (parameters?: Record<string, unknown>) => Promise<void>
-    ): Promise<void> => {
-      if (hooks) await hooks.runScoped(hooks.createHolder(), run);
-      else await run();
-    };
-
-    try {
-      await runWithOptionalScope(async (parameters) => {
-        try {
-          if (typeof each.before.cb === 'function') {
-            const beforeResult = runHook(each.before.cb);
-
-            if (beforeResult instanceof Promise) await beforeResult;
-          }
-
-          const originCapture = assertionCapture.storage && peekOriginCapture();
-          const testScope = retries.tracker?.storage.getStore();
-
-          const onUncaughtError = (error: unknown): void => {
-            if (peekInProcessFile()?.restoreOuterListener(onUncaughtError))
-              return;
-
-            if (originCapture && !peekOriginCapture()) {
-              reportNativeError(error);
-              return;
-            }
-
-            if (failBlockBeside(testScope) || failLatestRetry(testScope))
-              return;
-
-            insideRetryScope(testScope, () => recordFailure(error));
-          };
-
-          let scopeHoist: ErrorHoist = errorHoist;
-          let insideDescribe = errorHoist.depth > 0;
-
-          if (originCapture) {
-            scopeHoist = peekErrorHoist();
-            insideDescribe = isInsideDescribe();
-          }
-
-          if (insideDescribe) scopeHoist.failed = false;
-          else addUncaughtErrorListener(onUncaughtError);
-
-          const initialUncaughtErrors = uncaughtErrors.count;
-          const start = process.hrtime();
-
-          try {
-            const result = testCallback!(parameters);
-
-            if (result instanceof Promise) await result;
-          } catch (error) {
-            recordFailure(error);
-          } finally {
-            duration = hrtimeToMs(process.hrtime(start));
-
-            if (
-              originCapture &&
-              uncaughtErrors.count !== initialUncaughtErrors
-            ) {
-              failCurrentScope(uncaughtErrors.latest);
-              success = false;
-            }
-
-            if (!insideDescribe) removeUncaughtErrorListener(onUncaughtError);
-            else if (scopeHoist.failed) {
-              if (!peekRetryAttempt()) success = false;
-
-              failCurrentRetry();
-              scopeHoist.failed = false;
-            }
-          }
-        } finally {
-          if (typeof each.after.cb === 'function') {
-            const afterResult = runHook(each.after.cb);
-
-            if (afterResult instanceof Promise) await afterResult;
-          }
+          if (beforeResult instanceof Promise) await beforeResult;
         }
 
-        if (!hooks) reportResult();
-      });
-    } catch (error) {
-      if (hookFailed) throw error;
+        const originCapture = assertionCapture.storage && peekOriginCapture();
 
-      recordFailure(error);
+        let scopeHoist: ErrorHoist = errorHoist;
+        let insideDescribe = errorHoist.depth > 0;
+        let onUncaughtError: UncaughtErrorListener | undefined;
+
+        if (originCapture) {
+          scopeHoist = peekErrorHoist();
+          insideDescribe = isInsideDescribe();
+        }
+
+        if (insideDescribe) scopeHoist.failed = false;
+        else {
+          onUncaughtError = createUncaughtErrorListener(test, originCapture);
+          addUncaughtErrorListener(onUncaughtError);
+        }
+
+        const initialUncaughtErrors = uncaughtErrors.count;
+        const start = process.hrtime();
+
+        try {
+          const result = testCallback(scope?.parameters);
+
+          if (result instanceof Promise) await result;
+        } catch (error) {
+          recordFailure(test, error);
+        } finally {
+          test.duration = hrtimeToMs(process.hrtime(start));
+
+          if (originCapture && uncaughtErrors.count !== initialUncaughtErrors) {
+            failCurrentScope(uncaughtErrors.latest);
+            test.success = false;
+          }
+
+          if (onUncaughtError) removeUncaughtErrorListener(onUncaughtError);
+          else if (scopeHoist.failed) {
+            if (!peekRetryAttempt()) test.success = false;
+
+            failCurrentRetry();
+            scopeHoist.failed = false;
+          }
+        }
+      } finally {
+        if (typeof each.after.cb === 'function') {
+          const afterResult = each.after.cb();
+
+          if (afterResult instanceof Promise) await afterResult;
+        }
+      }
     }
-
-    if (hooks) reportResult();
   } catch (error) {
-    if (increasedDepth) indentation.itDepth--;
+    test.hookFailed = true;
 
     throw error;
+  } finally {
+    if (hasTitle) indentation.itDepth--;
   }
+
+  if (!title) return;
+
+  const { duration, success } = test;
+
+  GLOBAL.reporter.onItEnd({ title, duration, success });
 };
 
 const runScopedTest = createScopedRunner(itBase);
