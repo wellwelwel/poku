@@ -1,5 +1,30 @@
 # Changelog
 
+## [4.6.0](https://github.com/wellwelwel/poku/compare/v4.5.0...v4.6.0) (2026-12-28)
+
+
+### Features
+
+* expose isolated assertion capture for plugins ([#1148](https://github.com/wellwelwel/poku/issues/1148)) ([d8992b5](https://github.com/wellwelwel/poku/commit/d8992b542ad83be530811baabbce195fa0ecc29b))
+* expose opt-in value serializers for plugins ([#1147](https://github.com/wellwelwel/poku/issues/1147)) ([1572aa5](https://github.com/wellwelwel/poku/commit/1572aa523800ddb637a91bd0b2e51f141a3829a2))
+
+
+### Bug Fixes
+
+* **isolation:** keep nested runs from hiding failures ([#1158](https://github.com/wellwelwel/poku/issues/1158)) ([eda1e90](https://github.com/wellwelwel/poku/commit/eda1e90a6f23c17cc9268309868d7256f6b1a418))
+* **isolation:** keep tests without await from hiding failures ([#1160](https://github.com/wellwelwel/poku/issues/1160)) ([46351f3](https://github.com/wellwelwel/poku/commit/46351f3ed1adf178b8f8fd12e077a2e183ac3939))
+* **isolation:** send assertion events to configured reporter ([#1153](https://github.com/wellwelwel/poku/issues/1153)) ([18f70b3](https://github.com/wellwelwel/poku/commit/18f70b320bcd14386c3d4d9bec5dde4c4b244360))
+* keep processes from hanging when their output is closed ([#1159](https://github.com/wellwelwel/poku/issues/1159)) ([249fe27](https://github.com/wellwelwel/poku/commit/249fe27075818367ca0e1970893c1a4e2498276f))
+* **plugins:** keep failures inside assertion captures ([#1155](https://github.com/wellwelwel/poku/issues/1155)) ([493dceb](https://github.com/wellwelwel/poku/commit/493dceb726b050b5b0ac8557d36b3d73b1bbfc86))
+* preserve scoped test lifecycles and in-process failures ([#1145](https://github.com/wellwelwel/poku/issues/1145)) ([8b129df](https://github.com/wellwelwel/poku/commit/8b129df3697045d5e49faa65507e72b9d9244d8d))
+* **retry:** keep overlapping retries from hiding failures ([#1156](https://github.com/wellwelwel/poku/issues/1156)) ([c7c4a33](https://github.com/wellwelwel/poku/commit/c7c4a337d0467d6dd772abe8b2ebb3e5b4994feb))
+* **retry:** recover failing suites and nested retries ([#1161](https://github.com/wellwelwel/poku/issues/1161)) ([4012541](https://github.com/wellwelwel/poku/commit/4012541738363b8d754532921ae81c3869d8732f))
+
+
+### Performance Improvements
+
+* keep tests from paying for hooks they do not use ([#1162](https://github.com/wellwelwel/poku/issues/1162)) ([30aee2d](https://github.com/wellwelwel/poku/commit/30aee2d3b61bb4c389f1d9fe742c2b396e0c262f))
+
 ## [4.5.0](https://github.com/wellwelwel/poku/compare/v4.4.0...v4.5.0) (2026-06-10)
 
 
