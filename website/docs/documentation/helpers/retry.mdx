@@ -151,7 +151,7 @@ Each `retry` block has its own **asynchronous context**, which separates the fai
 
 - When a test fails inside a `retry` block, it marks the current attempt of that block as failed
 - The `retry` function re-executes the entire block up to `attempts` times
-- Nested `retry` blocks work independently, each with their own attempt counter
+- Nested `retry` blocks each have their own attempt counter, and a block that runs out of attempts fails the current attempt of the one around it
 - `describe` blocks propagate their failure status to the closest `retry` block around them
 
 <FAQ title='Memory Efficiency'>

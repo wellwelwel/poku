@@ -7,7 +7,11 @@ import {
   peekOriginCapture,
 } from '../configs/assertion-capture.js';
 import { errorHoist } from '../configs/error-hoist.js';
-import { failCurrentRetry, peekRetryAttempt } from '../configs/retry.js';
+import {
+  failCurrentRetry,
+  keepRetryFailure,
+  peekRetryAttempt,
+} from '../configs/retry.js';
 
 const markCaptures = (
   origin: AssertionCaptureState | undefined,
@@ -39,7 +43,7 @@ const hoistTo = (hoist: ErrorHoist): void => {
   hoist.failed = true;
 };
 
-export const hoistError = (): void => {
+const hoistError = (): void => {
   if (!markCaptures(peekOriginCapture(), hoistTo)) hoistTo(errorHoist);
 };
 
@@ -62,13 +66,6 @@ export const failSuiteFromUncaughtError = (
   if ('parent' in suiteHoist) failCaptures(suiteHoist, error);
 };
 
-export const failSuite = (error: unknown): void => {
-  hoistError();
-
-  if (peekAssertionCapture()) failCurrentScope(error);
-  else process.exitCode = 1;
-};
-
 export const failReportingScope = (error: unknown): void => {
   const retryAttempt = peekRetryAttempt();
 
@@ -82,4 +79,14 @@ export const hoistToReportingScope = (): void => {
 
   if (retryAttempt) retryAttempt.hoisted = true;
   else hoistError();
+};
+
+export const failUntilRecovered = (error: unknown): void => {
+  if (keepRetryFailure() || peekAssertionCapture()) failReportingScope(error);
+  else process.exitCode = 1;
+};
+
+export const failSuite = (error: unknown): void => {
+  hoistToReportingScope();
+  failUntilRecovered(error);
 };

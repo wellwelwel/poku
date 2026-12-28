@@ -69,10 +69,16 @@ const runWithLateFailure = (configs?: Configs) =>
     afterEach: closeNestedFile,
   });
 
+const failAssertion = () => {
+  assert.strictEqual(1, 2, 'calling failure');
+};
+
 const failTest = () => {
-  it('calling test', () => {
-    assert.strictEqual(1, 2, 'calling failure');
-  });
+  it('calling test', failAssertion);
+};
+
+const failSuite = () => {
+  describe('calling suite', failAssertion);
 };
 
 const failOutside = () => outside.runInAsyncScope(failTest);
@@ -419,6 +425,7 @@ const scenarios: Record<string, () => unknown> = {
       return runUntilExit();
     }),
   'exiting-before-recovery': () => exitInNextAttempt(failOutside),
+  'exiting-before-suite-recovery': () => exitInNextAttempt(failSuite),
   repeated: async () => {
     const codes = new Set<unknown>();
 

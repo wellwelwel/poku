@@ -25,6 +25,10 @@ await describe('Process that ends during a run without isolation', async () => {
         description: 'a failure that a retry has not recovered',
       },
       {
+        scenario: 'exiting-before-suite-recovery',
+        description: 'a suite that a retry has not recovered',
+      },
+      {
         scenario: 'exiting-after-failing-file',
         description: 'another nested file has failed',
       },

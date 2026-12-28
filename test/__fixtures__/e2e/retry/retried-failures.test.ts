@@ -1,14 +1,16 @@
 import { AsyncResource } from 'node:async_hooks';
 import { EventEmitter, once } from 'node:events';
-import { env } from 'node:process';
+import process, { env } from 'node:process';
 import { assert, describe, it, retry } from '../../../../src/modules/index.js';
 import { captureAssertions } from '../../../../src/modules/plugins.js';
 import {
   failAssertion,
+  failSuite,
   leaveUncaughtAssertion,
   leaveUncaughtError,
   leaveUnhandledRejection,
 } from '../failures.js';
+import { insideTest } from '../inside-test.js';
 
 type Connection = {
   ask: (onAnswer: () => unknown) => Promise<void>;
@@ -35,14 +37,16 @@ const ignoreFailure = (assertion: () => void) => {
   } catch {}
 };
 
-const failFirstAttempt = () => {
+const passOnlyInAttempt = (passingAttempt: number) => {
   let attempts = 0;
 
   return () => {
     attempts++;
-    assert.strictEqual(attempts, 2, 'flaky assertion');
+    assert.strictEqual(attempts, passingAttempt, 'flaky assertion');
   };
 };
+
+const failFirstAttempt = () => passOnlyInAttempt(2);
 
 const leaveErrorInFirstAttempt = () => {
   let attempts = 0;
@@ -537,6 +541,59 @@ const scenarios: Record<string, () => unknown> = {
     });
     close();
   },
+  'flaky-suite': () => {
+    const flakyAssertion = failFirstAttempt();
+
+    return retry(2, () => describe('suite', flakyAssertion));
+  },
+  'flaky-nested-suite': () => {
+    const flakyAssertion = failFirstAttempt();
+
+    return retry(2, () =>
+      describe('outer suite', () => describe('suite', flakyAssertion))
+    );
+  },
+  'flaky-suite-in-callback': () =>
+    insideTest(() =>
+      retryWithConnection(openConnection(), (ask, flakyAssertion) =>
+        ask(() => describe('suite', flakyAssertion))
+      )
+    ),
+  'failing-suite': () => retry(2, failSuite),
+  'exhausted-retry': () => {
+    const flakyAssertion = passOnlyInAttempt(3);
+
+    return retry(2, () => retry(2, () => it('test', flakyAssertion)));
+  },
+  'exhausted-retry-in-suite': () => {
+    const flakyAssertion = failFirstAttempt();
+
+    return retry(2, () =>
+      describe('suite', () => retry(1, () => it('test', flakyAssertion)))
+    );
+  },
+  'exhausted-retry-in-test': () => {
+    const flakyAssertion = failFirstAttempt();
+
+    return insideTest(() =>
+      retry(2, () => retry(1, () => describe('suite', flakyAssertion)))
+    );
+  },
+  'exhausted-retries': () => retry(2, () => retry(1, failTest)),
+  'unfinished-recovery': () => {
+    let attempts = 0;
+
+    retry(2, () => {
+      attempts++;
+
+      return attempts === 1 ? failSuite() : new Promise(() => {});
+    });
+  },
+  'exiting-attempt': () =>
+    retry(2, () => {
+      failSuite();
+      process.exit(Number(env.RETRY_EXIT_CODE));
+    }),
   'bound-callback': async () => {
     const { ask, close } = openConnection();
     const flakyAssertion = failFirstAttempt();

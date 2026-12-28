@@ -1,4 +1,4 @@
-import { describe, it } from '../../../../src/modules/index.js';
+import { describe, it } from '../../../src/modules/index.js';
 
 export const insideTest = (callback: () => unknown) =>
   describe('enclosing suite', () =>
