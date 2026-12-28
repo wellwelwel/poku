@@ -1,9 +1,12 @@
 import type { RetryAttempt, RetryConfig } from '../../@types/retry.js';
-import process from 'node:process';
 import { peekAssertionCapture } from '../../configs/assertion-capture.js';
 import { GLOBAL } from '../../configs/poku.js';
 import { captureAssertions } from '../../services/assertion-capture.js';
-import { failCurrentScope, hoistError } from '../../services/failures.js';
+import {
+  failCurrentScope,
+  failUntilRecovered,
+  hoistToReportingScope,
+} from '../../services/failures.js';
 import {
   closeRetryScope,
   openRetryScope,
@@ -91,7 +94,8 @@ export const retry = async (
 
       scope.attempt = undefined;
 
-      if (currentAttempt.hoisted && attempt === attempts) hoistError();
+      if (currentAttempt.hoisted && attempt === attempts)
+        hoistToReportingScope();
       GLOBAL.reporter.onRetryEnd({ attempt, total: attempts, success });
 
       if (success) return;
@@ -101,7 +105,7 @@ export const retry = async (
     closeRetryScope(tracker, scope);
   }
 
-  process.exitCode = 1;
+  failUntilRecovered(lastError);
 
   if (hasError) throw lastError;
 };

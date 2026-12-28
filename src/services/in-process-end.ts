@@ -2,7 +2,7 @@ import process from 'node:process';
 import { setTimeout } from 'node:timers';
 import { inProcessFiles } from '../configs/in-process-file.js';
 import { activeRuns, GLOBAL } from '../configs/poku.js';
-import { retries } from '../configs/retry.js';
+import { hasPendingFailure, retries } from '../configs/retry.js';
 import { format } from './format.js';
 
 const pendingMessage = format('● Pending: test file never ended').fail().bold();
@@ -22,13 +22,13 @@ const isEmittedByHand = (): boolean =>
   '_exiting' in process && !process._exiting;
 
 const hasFailedRetry = (): boolean => {
-  if (!retries.tracker) return false;
+  const { tracker } = retries;
 
-  const { openScopes, pendingReruns } = retries.tracker;
+  if (!tracker) return false;
 
   return (
-    pendingReruns.size > 0 ||
-    [...openScopes].some(({ attempt }) => attempt?.failed)
+    hasPendingFailure(tracker) ||
+    [...tracker.openScopes].some(({ attempt }) => attempt?.failed)
   );
 };
 

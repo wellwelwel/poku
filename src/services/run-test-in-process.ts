@@ -19,7 +19,7 @@ import {
   waitForOpenWork,
   waitForReaction,
 } from './in-process-work.js';
-import { failPendingReruns } from './retry.js';
+import { failPendingRetries } from './retry.js';
 import { reportFileResult } from './run-test-common.js';
 
 const clearCachedFile = (url: URL): void => {
@@ -149,7 +149,7 @@ export const runTestInProcess = async (
 
   const isReported = !isLeftBehind(callingFile);
 
-  if (isReported) failPendingReruns();
+  if (isReported) failPendingRetries();
   if (process.exitCode) failFile(inProcessFile);
   if (!timedOut) handOverBlocks(inProcessFile);
   if (killTimer) clearTimeout(killTimer);

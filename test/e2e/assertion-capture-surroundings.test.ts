@@ -169,9 +169,8 @@ await describe('Code around an assertion capture', async () => {
       },
       {
         scenario: 'retry-direct-suite',
-        description:
-          'keeps the failure of a direct suite when a retry recovers a reported one',
-        exitCode: 1,
+        description: 'recovers a direct suite as well as a reported one',
+        exitCode: 0,
         events: insideTest(
           [
             '↻ Retry 1/2',
@@ -180,7 +179,7 @@ await describe('Code around an assertion capture', async () => {
             '↻ Retry 2/2',
             '✔ Retry succeeded [success]',
           ],
-          'fail'
+          'success'
         ),
       },
       {

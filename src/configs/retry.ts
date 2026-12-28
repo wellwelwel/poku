@@ -115,6 +115,25 @@ export const failCurrentRetry = (): boolean => {
   );
 };
 
+export const keepRetryFailure = (): boolean => {
+  if (!retries.tracker) return false;
+
+  const retry = findRetry(peekRetryScope());
+
+  if (!retry) return false;
+
+  retry.unrecovered = true;
+
+  return true;
+};
+
+export const hasPendingFailure = ({
+  openScopes,
+  pendingReruns,
+}: RetryTracker): boolean =>
+  pendingReruns.size > 0 ||
+  [...openScopes].some(({ unrecovered }) => unrecovered);
+
 export const failLatestRetry = (
   origin = retries.tracker?.storage.getStore()
 ): boolean => {

@@ -15,6 +15,7 @@ export type RetryScope = {
   parent: RetryScope | undefined;
   attempt: RetryAttempt | undefined;
   adoption: RetryAdoption | undefined;
+  unrecovered: boolean;
 };
 
 export type RetryAttempts = Map<RetryScope, RetryAttempt | undefined>;

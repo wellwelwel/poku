@@ -13,7 +13,7 @@ import {
   leaveUncaughtError,
   leaveUnhandledRejection,
 } from '../failures.js';
-import { insideTest } from './inside-test.js';
+import { insideTest } from '../inside-test.js';
 
 const { CAPTURE_SCENARIO: scenario = '' } = env;
 

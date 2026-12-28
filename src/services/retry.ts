@@ -6,17 +6,22 @@ import type {
 } from '../@types/retry.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import process from 'node:process';
-import { findLatestRetry, findOpenScope, retries } from '../configs/retry.js';
+import {
+  findLatestRetry,
+  findOpenScope,
+  hasPendingFailure,
+  retries,
+} from '../configs/retry.js';
 
-const failReruns = ({ pendingReruns }: RetryTracker): void => {
-  if (pendingReruns.size === 0) return;
+const failPending = (tracker: RetryTracker): void => {
+  if (!hasPendingFailure(tracker)) return;
 
-  pendingReruns.clear();
-  process.exitCode = 1;
+  tracker.pendingReruns.clear();
+  process.exitCode ||= 1;
 };
 
-export const failPendingReruns = (): void => {
-  if (retries.tracker) failReruns(retries.tracker);
+export const failPendingRetries = (): void => {
+  if (retries.tracker) failPending(retries.tracker);
 };
 
 export const trackRetries = (): RetryTracker => {
@@ -26,7 +31,7 @@ export const trackRetries = (): RetryTracker => {
     storage: new AsyncLocalStorage(),
     openScopes: new Set(),
     pendingReruns: new Map(),
-    onExit: failPendingReruns,
+    onExit: failPendingRetries,
   };
 
   retries.tracker = tracker;
@@ -43,6 +48,7 @@ export const openRetryScope = ({
     parent: storage.getStore(),
     attempt: undefined,
     adoption: undefined,
+    unrecovered: false,
   };
 
   openScopes.add(scope);
@@ -60,7 +66,7 @@ export const closeRetryScope = (
 
   if (openScopes.size > 0) return;
 
-  failReruns(tracker);
+  failPending(tracker);
   process.removeListener('exit', onExit);
   storage.disable();
 

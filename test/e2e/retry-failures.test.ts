@@ -38,6 +38,16 @@ const recoveredOrphanTest = [
   ...recoveredTest,
 ];
 
+const failedSuite = ['◌ suite', '✘ failed assertion [fail]', '● suite [fail]'];
+
+const flakySuite = ['◌ suite', '✘ flaky assertion [fail]', '● suite [fail]'];
+
+const passedSuite = [
+  '◌ suite',
+  '✔ flaky assertion [success]',
+  '● suite [success]',
+];
+
 const recoveredOrphanSuite = [
   '↻ Retry 1/3',
   '↻ Retry 1/2',
@@ -201,6 +211,179 @@ for (const isolation of ['process', 'none']) {
     }
   });
 }
+
+for (const isolation of ['process', 'none']) {
+  await describe(`Suites and retries inside a retry with ${isolation} isolation`, async () => {
+    for (const { scenario, description, exitCode, events } of [
+      {
+        scenario: 'flaky-suite',
+        description: 'recovers a suite that fails',
+        exitCode: 0,
+        events: [
+          '↻ Retry 1/2',
+          ...flakySuite,
+          '↻ Retry 2/2',
+          ...passedSuite,
+          '✔ Retry succeeded [success]',
+        ],
+      },
+      {
+        scenario: 'flaky-nested-suite',
+        description: 'recovers a suite around the one that fails',
+        exitCode: 0,
+        events: [
+          '↻ Retry 1/2',
+          '◌ outer suite',
+          ...flakySuite,
+          '● outer suite [fail]',
+          '↻ Retry 2/2',
+          '◌ outer suite',
+          ...passedSuite,
+          '● outer suite [success]',
+          '✔ Retry succeeded [success]',
+        ],
+      },
+      {
+        scenario: 'flaky-suite-in-callback',
+        description:
+          'does not own a suite that fails in a callback from outside',
+        exitCode: 1,
+        events: [
+          '◌ enclosing suite',
+          '◌ enclosing test',
+          '↻ Retry 1/3',
+          '↻ Retry 1/2',
+          ...flakySuite,
+          '↻ Retry 2/2',
+          ...passedSuite,
+          '✔ Retry succeeded [success]',
+          '● enclosing test [fail]',
+          '● enclosing suite [fail]',
+        ],
+      },
+      {
+        scenario: 'failing-suite',
+        description: 'fails with a suite that fails in every attempt',
+        exitCode: 1,
+        events: ['↻ Retry 1/2', ...failedSuite, '↻ Retry 2/2', ...failedSuite],
+      },
+      {
+        scenario: 'exhausted-retry',
+        description: 'repeats the retry around one that runs out of attempts',
+        exitCode: 0,
+        events: [
+          '↻ Retry 1/2',
+          '↻ Retry 1/2',
+          ...flakyTest,
+          '↻ Retry 2/2',
+          ...flakyTest,
+          '↻ Retry 2/2',
+          '↻ Retry 1/2',
+          ...recoveredTest,
+        ],
+      },
+      {
+        scenario: 'exhausted-retry-in-suite',
+        description: 'fails the suite around a retry that runs out of attempts',
+        exitCode: 0,
+        events: [
+          '↻ Retry 1/2',
+          '◌ suite',
+          '↻ Retry 1/1',
+          ...flakyTest,
+          '● suite [fail]',
+          '↻ Retry 2/2',
+          '◌ suite',
+          '↻ Retry 1/1',
+          '◌ test',
+          '✔ flaky assertion [success]',
+          '● test [success]',
+          '● suite [success]',
+          '✔ Retry succeeded [success]',
+        ],
+      },
+      {
+        scenario: 'exhausted-retry-in-test',
+        description: 'passes the test around a suite that it recovers',
+        exitCode: 0,
+        events: [
+          '◌ enclosing suite',
+          '◌ enclosing test',
+          '↻ Retry 1/2',
+          '↻ Retry 1/1',
+          ...flakySuite,
+          '↻ Retry 2/2',
+          '↻ Retry 1/1',
+          ...passedSuite,
+          '✔ Retry succeeded [success]',
+          '● enclosing test [success]',
+          '● enclosing suite [success]',
+        ],
+      },
+      {
+        scenario: 'exhausted-retries',
+        description: 'fails when every retry runs out of attempts',
+        exitCode: 1,
+        events: [
+          '↻ Retry 1/2',
+          '↻ Retry 1/1',
+          ...failedTest,
+          '↻ Retry 2/2',
+          '↻ Retry 1/1',
+          ...failedTest,
+        ],
+      },
+      {
+        scenario: 'unfinished-recovery',
+        description: 'fails with a suite whose next attempt never ends',
+        exitCode: 1,
+        events: ['↻ Retry 1/2', ...failedSuite, '↻ Retry 2/2'],
+      },
+    ]) {
+      await it(description, () =>
+        matchScenario(
+          { RETRY_SCENARIO: scenario },
+          `--isolation=${isolation}`,
+          exitCode,
+          events
+        )
+      );
+    }
+  });
+}
+
+await describe('A file that exits before its retry recovers a suite', async () => {
+  for (const { isolation, chosenCode, exitCode, description } of [
+    {
+      isolation: 'process',
+      chosenCode: '0',
+      exitCode: 1,
+      description: 'fails with a success code and process isolation',
+    },
+    {
+      isolation: 'none',
+      chosenCode: '0',
+      exitCode: 1,
+      description: 'fails with a success code and no isolation',
+    },
+    {
+      isolation: 'none',
+      chosenCode: '3',
+      exitCode: 3,
+      description: 'keeps its failure code',
+    },
+  ]) {
+    await it(description, async () => {
+      const result = await runFixture(
+        'retry/retried-failures',
+        `--isolation=${isolation}`,
+        { RETRY_SCENARIO: 'exiting-attempt', RETRY_EXIT_CODE: chosenCode }
+      );
+
+      assert.strictEqual(result.exitCode, exitCode, 'Exit code');
+    });
+  }
+});
 
 await describe('Failures outside a running retry', async () => {
   for (const { scenario, description, events } of [
