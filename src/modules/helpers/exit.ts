@@ -7,10 +7,14 @@ import { recordUncaughtError } from '../../configs/uncaught-errors.js';
 import { getRuntime } from '../../parsers/get-runtime.js';
 import { runTotals } from '../../services/run-totals.js';
 
-export const exit = (code: Code, quiet?: boolean) => {
+export const reportExit = (code: Code, quiet?: boolean): void => {
   const isPoku = results.passed > 0 || results.failed > 0;
 
   if (!quiet && isPoku) GLOBAL.reporter.onExit(runTotals(code));
+};
+
+export const exit = (code: Code, quiet?: boolean) => {
+  reportExit(code, quiet);
 
   process.exitCode = code === 0 ? 0 : 1;
 };

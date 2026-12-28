@@ -16,11 +16,11 @@ import {
   timespan,
 } from '../../configs/poku.js';
 import { results } from '../../configs/results.js';
-import { failCurrentRetry } from '../../configs/retry.js';
 import { hrtimeToMs } from '../../parsers/time.js';
+import { failRun } from '../../services/failures.js';
 import { runTests } from '../../services/run-tests.js';
 import { runTotals } from '../../services/run-totals.js';
-import { exit } from '../helpers/exit.js';
+import { reportExit } from '../helpers/exit.js';
 import { listFiles } from '../helpers/list-files.js';
 
 export const onSigint = () => {
@@ -29,13 +29,11 @@ export const onSigint = () => {
 
 process.once('SIGINT', onSigint);
 
-const exitRun = (code: Code, callingFile?: InProcessFile): void => {
-  const { exitCode } = process;
+const exitRun = (code: Code): void => {
+  reportExit(process.exitCode ? 1 : code, GLOBAL.configs.quiet);
 
-  exit(code, GLOBAL.configs.quiet);
-
-  if (callingFile && (code === 0 || failCurrentRetry()))
-    process.exitCode = exitCode;
+  if (code === 0) process.exitCode ??= 0;
+  else failRun();
 };
 
 const run = async (
@@ -120,7 +118,7 @@ const run = async (
     timespan.finished = new Date();
 
     if (showLogs) GLOBAL.reporter.onRunResult(runTotals(code));
-    if (!GLOBAL.configs.noExit) exitRun(code, callingFile);
+    if (!GLOBAL.configs.noExit) exitRun(code);
   }
 
   if (plugins?.length && pluginContext) {

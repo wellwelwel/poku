@@ -143,7 +143,7 @@ type options = {
 
 Called just before **Poku** exits with final results. Use it for summary output or writing report files.
 
-Receives the same options as `onRunResult`.
+Receives the same options as `onRunResult`, but `code` is also `1` when something had already failed in the same process, or in the same test file with `isolation: 'none'`.
 
 </FAQ>
 

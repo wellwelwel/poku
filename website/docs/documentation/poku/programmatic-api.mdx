@@ -15,7 +15,7 @@ This is a low-level API. Prefer the [**CLI**](/docs/documentation/poku/include-f
 
 > `poku(targetPaths: string | string[], options?: Configs): Promise<undefined>`
 
-By default, **Poku** runs the suite and exits the process with the result.
+By default, **Poku** runs the suite and exits the process with the result. A run that passes does not clear an earlier failure in the same process.
 
 ```ts
 import { poku } from 'poku';

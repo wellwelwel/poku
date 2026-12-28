@@ -90,3 +90,8 @@ export const failSuite = (error: unknown): void => {
   hoistToReportingScope();
   failUntilRecovered(error);
 };
+
+export const failRun = (): void => {
+  if (keepRetryFailure()) failReportingScope(undefined);
+  else if (!failCurrentRetry()) process.exitCode = 1;
+};

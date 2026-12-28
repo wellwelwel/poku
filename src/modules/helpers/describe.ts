@@ -57,7 +57,7 @@ const describeBase = async (
   const scopeHoist = peekErrorHoist();
   const failureScope = (retries.tracker && peekFailureCounter()) ?? scopeHoist;
   const initialFailures = failureScope.failures;
-  const initialExitCode = process.exitCode;
+  const initialExitCode = process.exitCode ?? 0;
 
   let success = true;
   let end: [number, number];
@@ -89,7 +89,7 @@ const describeBase = async (
     removeUncaughtErrorListener(onUncaughtError);
     scopeHoist.depth--;
 
-    if (process.exitCode !== initialExitCode) success = false;
+    if ((process.exitCode ?? 0) !== initialExitCode) success = false;
     if (failureScope.failures !== initialFailures) success = false;
     if (!success) failCurrentRetry();
   }
