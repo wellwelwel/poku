@@ -15,7 +15,7 @@ This is a low-level API. Prefer the [**CLI**](/docs/documentation/poku/include-f
 
 > `poku(targetPaths: string | string[], options?: Configs): Promise<undefined>`
 
-By default, **Poku** runs the suite and exits the process with the result.
+By default, **Poku** runs the suite and sets the exit code with its result. When more than one run sets it, the last one decides, so use [`noExit`](#noexit) to combine their results.
 
 ```ts
 import { poku } from 'poku';
@@ -37,7 +37,7 @@ npx tsx test/run.test.ts
 
 > `poku(targetPaths, { noExit: true }): Promise<Code>`
 
-By setting `noExit` to `true`, **Poku** won't exit the process and will return the exit code (`0` or `1`), so you can keep working before ending the process yourself. Combine it with the `exit` method or use the result with `process.exit(code)`.
+By setting `noExit` to `true`, **Poku** won't set the exit code and will return it (`0` or `1`), so you can decide the final one yourself. Combine it with the `exit` method or use the result with `process.exit(code)`.
 
 ```ts
 import { poku, exit } from 'poku';
@@ -52,12 +52,13 @@ const integration = await poku('test/integration', {
   quiet: true,
 });
 
-const code = Number(unit === 0 && integration === 0);
+const code = unit === 0 && integration === 0 ? 0 : 1;
 
 exit(code);
 ```
 
-- `exit(code)` shows the final results and ends the process with the given code.
+- `exit(code)` shows the final results, counting the files of all runs, and sets the given exit code.
+- The options of a call stay set for the next `poku()` calls of the script, so pass `noExit: false` to a later one that should set the exit code.
 
 :::tip
 For most multi-suite needs, prefer the config-based approach with [`@pokujs/multi-suite`](/docs/documentation/plugins/official/multi-suite), which runs independent suites sequentially from a single and simple `poku.config.js`.
