@@ -34,8 +34,8 @@ import { uncaughtErrors } from '../../configs/uncaught-errors.js';
 import { hasOnly } from '../../parsers/get-arg.js';
 import { getCallback, getTitle } from '../../parsers/get-test-args.js';
 import { hrtimeToMs } from '../../parsers/time.js';
+import { reportFailureReason } from '../../services/failure-reason.js';
 import { failCurrentScope } from '../../services/failures.js';
-import { reportNativeError } from '../../services/hold-back.js';
 import { createScopedRunner } from '../../services/retry.js';
 import {
   addUncaughtErrorListener,
@@ -52,7 +52,7 @@ const recordFailure = (test: TestRun, error: unknown): void => {
   if (peekRetryAttempt()) return;
 
   test.success = false;
-  reportNativeError(error);
+  reportFailureReason(error);
 };
 
 const createUncaughtErrorListener = (
@@ -65,7 +65,7 @@ const createUncaughtErrorListener = (
     if (peekInProcessFile()?.restoreOuterListener(onUncaughtError)) return;
 
     if (originCapture && !peekOriginCapture()) {
-      reportNativeError(error);
+      reportFailureReason(error);
       return;
     }
 

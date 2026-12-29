@@ -5,6 +5,7 @@ import { GLOBAL } from '../../configs/poku.js';
 import { results } from '../../configs/results.js';
 import { recordUncaughtError } from '../../configs/uncaught-errors.js';
 import { getRuntime } from '../../parsers/get-runtime.js';
+import { showAssertionReason } from '../../services/failure-reason.js';
 import { runTotals } from '../../services/run-totals.js';
 
 export const exit = (code: Code, quiet?: boolean) => {
@@ -15,11 +16,11 @@ export const exit = (code: Code, quiet?: boolean) => {
   process.exitCode = code === 0 ? 0 : 1;
 };
 
-process.on('unhandledRejection', (err) => {
-  recordUncaughtError(err);
+process.on('unhandledRejection', (error) => {
+  recordUncaughtError(error);
 
-  if (!(err instanceof AssertionError))
-    console.error('unhandledRejection', err);
+  if (error instanceof AssertionError) showAssertionReason(error);
+  else console.error('unhandledRejection', error);
 
   process.exitCode = 1;
 });
@@ -33,12 +34,13 @@ const ignoreStderrFailures = () => {
   process.stderr.on?.('error', ignoreFailure);
 };
 
-process.on('uncaughtException', (err) => {
-  recordUncaughtError(err);
+process.on('uncaughtException', (error) => {
+  recordUncaughtError(error);
 
-  if (!(err instanceof AssertionError)) {
+  if (error instanceof AssertionError) showAssertionReason(error);
+  else {
     ignoreStderrFailures();
-    console.error('uncaughtException', err);
+    console.error('uncaughtException', error);
   }
 
   process.exitCode = 1;

@@ -3,6 +3,7 @@ import { outsideCaptures } from '../configs/assertion-capture.js';
 import { createEachHook, each } from '../configs/each.js';
 import { errorHoist } from '../configs/error-hoist.js';
 import { GLOBAL, timespan } from '../configs/poku.js';
+import { reported } from '../configs/reported-assertions.js';
 import { createResults, errors, results } from '../configs/results.js';
 import { retries } from '../configs/retry.js';
 import { uncaughtErrors } from '../configs/uncaught-errors.js';
@@ -17,11 +18,13 @@ export const isolateFileState = (): (() => void) => {
   const { before, after } = each;
   const { runAsOnly } = GLOBAL;
   const { tracker } = retries;
+  const { assertions } = reported;
   const outerUncaughtErrors = { ...uncaughtErrors };
 
   process.exitCode = 0;
   GLOBAL.runAsOnly = false;
   retries.tracker = undefined;
+  reported.assertions = undefined;
   each.before = createEachHook();
   each.after = createEachHook();
 
@@ -32,6 +35,7 @@ export const isolateFileState = (): (() => void) => {
     errorHoist.failed = failed;
     GLOBAL.runAsOnly = runAsOnly;
     retries.tracker = tracker;
+    reported.assertions = assertions;
     each.before = before;
     each.after = after;
     Object.assign(uncaughtErrors, outerUncaughtErrors);

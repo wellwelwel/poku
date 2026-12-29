@@ -10,6 +10,7 @@ import { outsideCaptures } from '../configs/assertion-capture.js';
 import { isLeftBehind, peekRunOrigin } from '../configs/in-process-file.js';
 import { loadedFiles } from '../configs/loaded-files.js';
 import { GLOBAL } from '../configs/poku.js';
+import { markAsReported } from '../configs/reported-assertions.js';
 import { timeoutMessage } from '../parsers/output.js';
 import { afterEach, beforeEach } from './each.js';
 import { failFile, keepFailure, openInProcessFile } from './in-process-file.js';
@@ -109,7 +110,7 @@ export const runTestInProcess = async (
 
   const recordError = (error: unknown): void => {
     if (timedOut) outputChunks.push(timeoutMessage(configs.timeout!));
-    else if (!(error instanceof AssertionError)) {
+    else if (!(error instanceof AssertionError) || markAsReported(error)) {
       const formatted =
         error instanceof Error ? (error.stack ?? error.message) : String(error);
       outputChunks.push(`${formatted}\n`);
