@@ -3,11 +3,18 @@ import { once } from 'node:events';
 import process from 'node:process';
 import { assert, describe } from '../../../src/modules/index.js';
 
-const leaveUncaught = async (fail: () => void) => {
+export const leaveUncaught = async (fail: () => void) => {
   const uncaughtError = once(process, 'uncaughtException');
 
   setTimeout(fail);
   await uncaughtError;
+};
+
+export const leaveUnhandled = async (fail: () => void) => {
+  const unhandledRejection = once(process, 'unhandledRejection');
+
+  Promise.resolve().then(fail);
+  await unhandledRejection;
 };
 
 export const failAssertion = () => {
@@ -30,9 +37,4 @@ export const leaveUncaughtError = () => leaveUncaught(throwNativeError);
 
 export const leaveUncaughtAssertion = () => leaveUncaught(failAssertion);
 
-export const leaveUnhandledRejection = async () => {
-  const unhandledRejection = once(process, 'unhandledRejection');
-
-  Promise.reject(new Error('native failure'));
-  await unhandledRejection;
-};
+export const leaveUnhandledRejection = () => leaveUnhandled(throwNativeError);

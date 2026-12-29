@@ -2,9 +2,10 @@ import type { ProcessAssertionOptions } from '../@types/assert.js';
 import { AssertionError } from 'node:assert';
 import { peekInProcessFile } from '../configs/in-process-file.js';
 import { initialReporter } from '../configs/poku.js';
+import { markAsReported } from '../configs/reported-assertions.js';
 import { failLatestRetry } from '../configs/retry.js';
 import { failCurrentScope } from './failures.js';
-import { holdBackInsideCaptures } from './hold-back.js';
+import { holdBack, holdBackInsideCaptures } from './hold-back.js';
 
 const inProcessReporterOr = (fallback: typeof initialReporter) =>
   peekInProcessFile()?.reporter ?? fallback;
@@ -29,11 +30,13 @@ const handleError = (
 ): never => {
   if (!failLatestRetry()) failCurrentScope(error);
 
-  if (error instanceof AssertionError)
+  if (error instanceof AssertionError) {
+    holdBack(() => markAsReported(error));
     reporterFor('onAssertionFailure').onAssertionFailure({
       assertOptions: options,
       error,
     });
+  }
 
   throw error;
 };

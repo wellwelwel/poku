@@ -18,11 +18,11 @@ import { checkNoOnly } from '../../parsers/callback.js';
 import { hasOnly } from '../../parsers/get-arg.js';
 import { getCallback, getTitle } from '../../parsers/get-test-args.js';
 import { hrtimeToMs } from '../../parsers/time.js';
+import { reportFailureReason } from '../../services/failure-reason.js';
 import {
   failSuite,
   failSuiteFromUncaughtError,
 } from '../../services/failures.js';
-import { reportNativeError } from '../../services/hold-back.js';
 import { createScopedRunner } from '../../services/retry.js';
 import {
   addUncaughtErrorListener,
@@ -67,7 +67,7 @@ const describeBase = async (
 
     success = false;
     failSuiteFromUncaughtError(scopeHoist, error);
-    reportNativeError(error);
+    reportFailureReason(error);
   };
 
   scopeHoist.depth++;
@@ -82,7 +82,7 @@ const describeBase = async (
   } catch (error) {
     success = false;
     failSuite(error);
-    reportNativeError(error);
+    reportFailureReason(error);
   } finally {
     end = process.hrtime(start);
 

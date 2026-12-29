@@ -1,6 +1,5 @@
 import type { AssertionCaptureState } from '../@types/assertion-capture.js';
 import type { ReporterPlugin } from '../@types/poku.js';
-import { AssertionError } from 'node:assert';
 import { peekAssertionCapture } from '../configs/assertion-capture.js';
 import { indentation } from '../configs/indentation.js';
 import { GLOBAL, initialReporter } from '../configs/poku.js';
@@ -27,17 +26,11 @@ const deferToCapture = (
   });
 };
 
-const holdBack = (report: () => void): void => {
+export const holdBack = (report: () => void): void => {
   const capture = peekAssertionCapture();
 
   if (capture) deferToCapture(capture, () => holdBack(report));
   else report();
-};
-
-export const reportNativeError = (error: unknown): void => {
-  if (error instanceof AssertionError) return;
-
-  holdBack(() => console.error(error));
 };
 
 const heldBackReporter = (reporter: ReturnType<ReporterPlugin>) =>

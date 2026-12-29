@@ -103,4 +103,16 @@ await describe('CommonJS and ESM bundles in the same process', async () => {
       'The reporter of the nested run must not hide the failure'
     );
   });
+
+  await it('show once the reason of a CommonJS assertion that fails an ESM test', async () => {
+    const { stdout } = await runInLibBuild(
+      'failure-of-the-other-bundle.test.mjs --reporter=focus'
+    );
+
+    assert.deepStrictEqual(
+      stdout.match(/CommonJS reason/g),
+      ['CommonJS reason'],
+      'A bundle needs to know what the other one has already shown'
+    );
+  });
 });
