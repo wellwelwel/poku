@@ -145,6 +145,34 @@ await describe('Plugin serializers', async () => {
     );
   });
 
+  it('rejects a serializer that does not return a string', () => {
+    const cases: [returned: unknown, kind: string][] = [
+      [undefined, 'undefined'],
+      [null, 'null'],
+      [42, 'number'],
+      [{}, 'object'],
+    ];
+
+    for (const [returned, kind] of cases) {
+      const dispose = registerSerializer({
+        name: 'test.box',
+        test: (value) => value instanceof Box,
+        serialize: () => returned as string,
+      });
+      const error = {
+        name: 'TypeError',
+        message: `The serializer "test.box" must return a string, but it returned ${kind}.`,
+      };
+
+      try {
+        nodeAssert.throws(() => serialize(new Box(42)), error);
+        nodeAssert.throws(() => serialize({ list: [new Box(42)] }), error);
+      } finally {
+        dispose();
+      }
+    }
+  });
+
   await it('does not invoke matchers for primitives and propagates matcher errors', () => {
     let calls = 0;
     const dispose = registerSerializer({

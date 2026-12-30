@@ -177,9 +177,9 @@ await describe('A snapshot', async () => {
     await project.remove();
     await project.writeTest(
       'value',
-      `await describe('suite', async () => {
-        await it('changed', () => assert.snapshot('actual', 'value'));
-        await it('kept', () => assert.snapshot('kept', 'other'));
+      `describe('suite', () => {
+        it('changed', () => assert.snapshot('actual', 'value'));
+        it('kept', () => assert.snapshot('kept', 'other'));
       });`
     );
     await project.writeSnapshot('value', stored);
@@ -197,8 +197,8 @@ await describe('The name of a snapshot', async () => {
     await project.remove();
     await project.writeTest(
       'value',
-      `await describe('suite', async () => {
-        await it('test', () => {
+      `describe('suite', () => {
+        it('test', () => {
           assert.snapshot(1, ' spaces and > signs ');
           strict.snapshot(2, 'users list');
         });
@@ -519,8 +519,8 @@ await describe('The value of a snapshot', async () => {
     await project.remove();
     await project.writeTest(
       'value',
-      `await it(() => assert.snapshot('actual', 'value'));
-      await it(() => assert.strictEqual('first\\nsecond', 'third'));`
+      `it(() => assert.snapshot('actual', 'value'));
+      it(() => assert.strictEqual('first\\nsecond', 'third'));`
     );
     await project.writeSnapshot('value', stored);
 
@@ -528,6 +528,63 @@ await describe('The value of a snapshot', async () => {
 
     assert.match(output, /Actual:\n +"first\\nsecond"\n/);
   });
+
+  for (const { situation, options, env } of [
+    { situation: 'locally', options: '', env: {} },
+    { situation: 'in CI', options: '', env: { CI: 'true' } },
+    { situation: 'with the flag', options: '--updateSnapshot', env: {} },
+  ])
+    await it(`is not stored when a registered serializer does not return a string, ${situation}`, async () => {
+      await project.remove();
+      await project.writeTest(
+        'value',
+        `class Money {}
+
+        const check = (name, returned, assertion) =>
+          it(() => {
+            const dispose = registerSerializer({
+              name,
+              test: (value) => value instanceof Money,
+              serialize: () => returned,
+            });
+
+            try {
+              assertion();
+            } finally {
+              dispose();
+            }
+          });
+
+        check('nothing', undefined, () => assert.snapshot(new Money(), 'a'));
+        check('count', 42, () => assert.snapshot(new Money(), 'b'));
+        check('record', {}, () => assert.snapshot(new Money(), 'c'));
+        check('nested', undefined, () =>
+          assert.snapshot({ price: new Money() }, 'd')
+        );
+        check('difference', undefined, () =>
+          assert.deepStrictEqual(new Money(), 1)
+        );`
+      );
+
+      const { exitCode, output } = await project.run(options, env);
+      const reasons = output.match(
+        /(?<=TypeError: The serializer )"\w+" must return a string, but it returned \w+/g
+      );
+
+      assert.strictEqual(exitCode, 1, 'Exit code');
+      assert.deepStrictEqual(
+        Array.from(new Set(reasons)),
+        [
+          '"nothing" must return a string, but it returned undefined',
+          '"count" must return a string, but it returned number',
+          '"record" must return a string, but it returned object',
+          '"nested" must return a string, but it returned undefined',
+          '"difference" must return a string, but it returned undefined',
+        ],
+        'Each one needs its reason'
+      );
+      assert.strictEqual(await project.readSnapshot('value'), undefined);
+    });
 
   await it('goes through the registered serializers', async () => {
     await project.remove();

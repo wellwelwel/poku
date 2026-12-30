@@ -22,8 +22,8 @@ const listeners = process.listenerCount('exit');
 const { assert, describe, it } = ${loadPoku};
 const serializers = globalThis[Symbol.for('@pokujs/poku.serializers.v1')];
 
-describe('suite', async () => {
-  await it('test', () => {
+describe('suite', () => {
+  it('test', () => {
     assert.strictEqual(process.listenerCount('exit'), listeners, 'no listener');
     assert.strictEqual(serializers.size, 0, 'no serializer');
   });

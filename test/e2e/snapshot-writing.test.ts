@@ -99,8 +99,8 @@ for (const isolation of ['process', 'none']) {
       await project.remove();
       await project.writeTest(
         'users',
-        `await it(() => assert.snapshot(1, 'total'));
-        await it(() => assert.ok(false));`
+        `it(() => assert.snapshot(1, 'total'));
+        it(() => assert.ok(false));`
       );
 
       const { exitCode } = await project.run(options);
@@ -322,12 +322,12 @@ for (const isolation of ['process', 'none']) {
       },
       {
         situation: 'only some tests are marked to run',
-        body: `await it.only('marked', () => {});`,
+        body: `it.only('marked', () => {});`,
         filter: '--only',
       },
       {
         situation: 'an assertion fails',
-        body: 'await it(() => assert.ok(false));',
+        body: 'it(() => assert.ok(false));',
         filter: '',
       },
       {
@@ -460,8 +460,8 @@ await describe('A file without isolation', async () => {
     await project.remove();
     await project.writeTest(
       'users',
-      `await it('total', () => assert.snapshot(1, 'total'));
-      await it('other', () => assert.snapshot(2, 'other'));`
+      `it('total', () => assert.snapshot(1, 'total'));
+      it('other', () => assert.snapshot(2, 'other'));`
     );
     await project.writeSnapshot('users', contentOf({ other: '2', total: '1' }));
     await writeFile(config, 'export default { testNamePattern: /total/ };\n');

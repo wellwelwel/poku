@@ -22,8 +22,8 @@ for (const isolation of ['process', 'none']) {
   await describe(`A repeated name with ${isolation} isolation`, async () => {
     await it('passes with the same value, in a single entry', async () => {
       const { exitCode, entries } = await runBody(
-        `await it(() => assert.snapshot(1, 'total'));
-        await it(() => assert.snapshot(1, 'total'));`,
+        `it(() => assert.snapshot(1, 'total'));
+        it(() => assert.snapshot(1, 'total'));`,
         isolation
       );
 
@@ -34,8 +34,8 @@ for (const isolation of ['process', 'none']) {
     for (const options of ['', '--updateSnapshot'])
       await it(`fails with another value, with "${options}"`, async () => {
         const { exitCode, output, entries } = await runBody(
-          `await it(() => assert.snapshot(1, 'total'));
-          await it(() => assert.snapshot(2, 'total'));`,
+          `it(() => assert.snapshot(1, 'total'));
+          it(() => assert.snapshot(2, 'total'));`,
           isolation,
           options
         );
@@ -54,8 +54,8 @@ for (const isolation of ['process', 'none']) {
       const { exitCode, entries } = await runBody(
         `let attempt = 0;
 
-        await retry(3, async () => {
-          await it('polls', () => {
+        await retry(3, () => {
+          it('polls', () => {
             attempt++;
             assert.snapshot(attempt, 'attempt');
             assert.strictEqual(attempt, 3);
