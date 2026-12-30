@@ -12,6 +12,7 @@ export type SnapshotLiteral = {
 };
 
 export type SnapshotCore = {
+  serialize: (value: unknown) => string;
   processAssert: (
     callback: () => void,
     options: ProcessAssertionOptions

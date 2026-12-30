@@ -4,7 +4,6 @@ import { dirname } from 'node:path';
 import { getRuntime } from '../parsers/get-runtime.js';
 
 const denoRefusals = ['NotCapable', 'PermissionDenied'];
-const finalPeriod = /\.$/;
 
 const denoAdvice = (
   access: 'read' | 'write',
@@ -27,14 +26,6 @@ export const explainRefusal = (
     ? denoAdvice(access, owner)
     : error.message;
 };
-
-export const explainReadProblem = (
-  error: unknown,
-  owner: InProcessFile | undefined
-): string =>
-  error instanceof SyntaxError
-    ? `${error.message.replace(finalPeriod, '')}. Fix it, or delete the file and run the tests again to store the current values`
-    : explainRefusal(error, 'read', owner);
 
 export const findWriteRefusal = ({
   path,

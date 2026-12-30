@@ -14,7 +14,7 @@ import {
   parseSnapshotFile,
   printSnapshotFile,
 } from '../parsers/snapshot-format.js';
-import { explainReadProblem } from './snapshot-access.js';
+import { explainRefusal } from './snapshot-access.js';
 
 const {
   mkdirSync,
@@ -95,7 +95,7 @@ export const readStored = (
 
     return {
       stored: new Map(),
-      problem: isMissing ? undefined : explainReadProblem(error, owner),
+      problem: isMissing ? undefined : explainRefusal(error, 'read', owner),
     };
   }
 };

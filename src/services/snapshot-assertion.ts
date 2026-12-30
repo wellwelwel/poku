@@ -4,7 +4,7 @@ import type {
   SnapshotFailure,
   SnapshotStore,
 } from '../@types/snapshot.js';
-import { serializeSnapshot } from '../parsers/snapshot-value.js';
+import { printLines } from '../parsers/snapshot-text.js';
 import { findWriteRefusal } from './snapshot-access.js';
 import {
   createFailureError,
@@ -33,13 +33,10 @@ const reusedName = (actual: string, expected: string): SnapshotFailure => ({
   },
 });
 
-const printValue = (value: unknown): string | SnapshotFailure => {
-  try {
-    return serializeSnapshot(value);
-  } catch (error) {
-    return { reason: error instanceof Error ? error.message : String(error) };
-  }
-};
+const print = ({ serialize }: SnapshotCore, value: unknown): string =>
+  typeof value === 'string' && value.includes('\n')
+    ? printLines(value)
+    : serialize(value);
 
 const compare = (
   store: SnapshotStore,
@@ -124,9 +121,7 @@ export const createSnapshot = (core: SnapshotCore): AssertSnapshot => {
     if (store.problem)
       return { reason: `${store.location} cannot be read: ${store.problem}` };
 
-    const actual = printValue(value);
-
-    if (typeof actual !== 'string') return actual;
+    const actual = print(core, value);
 
     return take(store, name, actual, (firstValue) =>
       failLater(name, reusedName(actual, firstValue))

@@ -12,7 +12,7 @@ const project = await createSnapshotProject('modes');
 const location = project.patternOfSnapshot('value');
 const stored = contentOf({ value: '"stored"' });
 const actual = contentOf({ value: '"actual"' });
-const storedLines = contentOf({ lines: '\n"first\nstored"\n' });
+const storedLines = contentOf({ lines: '"first\nstored"' });
 const actualByLine = /Actual:\n +"first\n +actual"\n/;
 const expectedByLine = /Expected \(.+\):\n +"first\n +stored"\n/;
 
@@ -242,7 +242,82 @@ await describe('The value of a snapshot', async () => {
 
     assert.strictEqual(
       await project.readSnapshot('value'),
-      contentOf({ user: '\n{\n  "step": 1,\n}\n' })
+      contentOf({ user: '{\n  "step": 1\n}' })
+    );
+  });
+
+  await it('looks in the file as an assertion prints it', async () => {
+    await project.remove();
+    await project.writeTest(
+      'value',
+      `class Money { amount = 10; }
+
+      const order = {
+        price: new Money(),
+        tags: new Set(['new']),
+        items: new Map([['shirt', [1, null]]]),
+        failure: new Error('out of stock'),
+      };
+
+      assert.snapshot(order, 'order');
+      assert.strictEqual(order, undefined);`
+    );
+
+    const { output } = await project.run();
+    const [, indentation, printed] =
+      /Actual:\n( +)(\{[\s\S]+?\})\n +Expected:/.exec(output) ?? [];
+
+    assert.strictEqual(
+      await project.readSnapshot('value'),
+      contentOf({ order: printed.replaceAll(`\n${indentation}`, '\n') })
+    );
+  });
+
+  await it('keeps the lines and the quotes of a text, and passes again', async () => {
+    await project.remove();
+    await project.writeTest(
+      'value',
+      `assert.snapshot('<a class="link">\\n  Poku\\n</a>\\n', 'html');`
+    );
+    await project.run();
+
+    const { exitCode } = await project.run('', { CI: 'true' });
+
+    assert.strictEqual(exitCode, 0, 'Exit code');
+    assert.strictEqual(
+      await project.readSnapshot('value'),
+      contentOf({ html: '"<a class="link">\n  Poku\n</a>\n"' })
+    );
+  });
+
+  await it('tells a line break from the characters that write one', async () => {
+    await project.remove();
+    await project.writeTest(
+      'value',
+      `assert.snapshot('first\\\\nsecond\\n', 'text');`
+    );
+    await project.writeSnapshot(
+      'value',
+      contentOf({ text: '"first\nsecond\n"' })
+    );
+
+    const { exitCode, output } = await project.run();
+
+    assert.strictEqual(exitCode, 1, 'Exit code');
+    assert.match(output, /Actual:\n +"first\\\\nsecond\n +"\n/);
+  });
+
+  await it('keeps in one line a text inside an object', async () => {
+    await project.remove();
+    await project.writeTest(
+      'value',
+      `assert.snapshot({ text: 'first\\nsecond' }, 'object');`
+    );
+    await project.run();
+
+    assert.strictEqual(
+      await project.readSnapshot('value'),
+      contentOf({ object: '{\n  "text": "first\\\\nsecond"\n}' })
     );
   });
 
@@ -364,15 +439,12 @@ await describe('The value of a snapshot', async () => {
         `registerSerializer({ name: 'broad', ...${serializer} });
         assert.snapshot('first\\nactual', 'lines');`
       );
-      await project.writeSnapshot(
-        'value',
-        contentOf({ lines: '\n"first\nstored"\n' })
-      );
+      await project.writeSnapshot('value', storedLines);
 
       const { output } = await project.run();
 
-      assert.match(output, /Actual:\n +"first\n +actual"\n/);
-      assert.match(output, /Expected \(.+\):\n +"first\n +stored"\n/);
+      assert.match(output, actualByLine);
+      assert.match(output, expectedByLine);
     });
 
   for (const { situation, body } of [
@@ -455,29 +527,6 @@ await describe('The value of a snapshot', async () => {
     const { output } = await project.run();
 
     assert.match(output, /Actual:\n +"first\\nsecond"\n/);
-  });
-
-  await it('fails with the reason when it cannot be stored', async () => {
-    await project.remove();
-    await project.writeTest(
-      'value',
-      `const user = {
-        get name() {
-          throw new Error('no connection');
-        },
-      };
-
-      assert.snapshot(user, 'user');`
-    );
-
-    const { exitCode, output } = await project.run();
-
-    assert.strictEqual(exitCode, 1, 'Exit code');
-    assert.match(
-      output,
-      /✘ user › The value cannot be stored in a snapshot\. Reason: .*no connection/
-    );
-    assert.strictEqual(await project.readSnapshot('value'), undefined);
   });
 
   await it('goes through the registered serializers', async () => {
@@ -582,24 +631,35 @@ await describe('The file of a snapshot', async () => {
       assert.strictEqual(await project.readSnapshot('value'), actual);
     });
 
-  for (const options of ['', '--updateSnapshot'])
-    await it(`is never overwritten when it cannot be read, with "${options}"`, async () => {
-      const content = `${contentOf({ other: '1' })}\n<<<<<<< HEAD\n`;
-      const {
-        exitCode,
-        output,
-        content: kept,
-      } = await takeValue(content, options, {});
+  for (const { situation, content, problem } of [
+    {
+      situation: 'it is damaged',
+      content: `${contentOf({ other: '1' })}\n<<<<<<< HEAD\n`,
+      problem: 'Line 5: a merge conflict was not resolved',
+    },
+    {
+      situation: 'it is not a snapshot of Poku',
+      content: 'notes: keep this file\n',
+      problem: 'Line 1: this is not a snapshot of Poku, .+',
+    },
+  ])
+    for (const options of ['', '--updateSnapshot'])
+      await it(`is never overwritten when ${situation}, with "${options}"`, async () => {
+        const {
+          exitCode,
+          output,
+          content: kept,
+        } = await takeValue(content, options, {});
 
-      assert.strictEqual(exitCode, 1, 'Exit code');
-      assert.match(
-        output,
-        new RegExp(
-          `✘ value › ${location} cannot be read: Line 5: .+[^.]\\. Fix it, or delete the file and run the tests again`
-        )
-      );
-      assert.strictEqual(kept, content, 'Snapshot file');
-    });
+        assert.strictEqual(exitCode, 1, 'Exit code');
+        assert.match(
+          output,
+          new RegExp(
+            `✘ value › ${location} cannot be read: ${problem}\\. Fix it, or delete the file and run the tests again`
+          )
+        );
+        assert.strictEqual(kept, content, 'Snapshot file');
+      });
 });
 
 await project.remove();

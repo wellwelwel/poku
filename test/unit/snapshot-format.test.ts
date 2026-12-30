@@ -28,9 +28,9 @@ const texts: [name: string, text: string][] = [
 ];
 
 describe('Snapshot file: writing', () => {
-  it('writes the format that Vitest and Jest share', () => {
+  it('writes one entry for each name', () => {
     const entries = new Map([
-      ['many lines', '[\n  1,\n]'],
+      ['many lines', '[\n  1\n]'],
       ['a `name` with \\ and ${syntax}', '"`${a}` \\ b"'],
     ]);
 
@@ -40,29 +40,27 @@ describe('Snapshot file: writing', () => {
 
 exports[\`a \\\`name\\\` with \\\\ and \\\${syntax}\`] = \`"\\\`\\\${a}\\\` \\\\ b"\`;
 
-exports[\`many lines\`] = \`
-[
-  1,
-]
-\`;
+exports[\`many lines\`] = \`[
+  1
+]\`;
 `
     );
   });
 
-  it('sorts the names in the natural order of Vitest and Jest', () => {
+  it('sorts the names, with the numbers by their value', () => {
     const sorted = [
       '',
       '1',
       'Item',
-      'item',
-      'item 010',
       'item 9',
+      'item 010',
       'item 10',
-      'item 19',
+      'item 19 of 20',
+      'item 19 of 100',
       'item 100',
-      'item_a',
       'item-a',
       'itemA',
+      'item_a',
       'itema',
       'é',
     ];
@@ -128,36 +126,9 @@ describe('Snapshot file: round trip', () => {
   });
 });
 
-describe('Snapshot file: reading what others wrote', () => {
-  it('accepts version 1 of the other runners', () => {
-    const files: [name: string, content: string, value: string][] = [
-      [
-        'Vitest',
-        '// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html\n\nexports[`a > b\\r 1`] = `\n[\n  "\\`",\n]\n`;\n',
-        '[\n  "`",\n]',
-      ],
-      [
-        'Jest',
-        '// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing\n\nexports[`a b 1`] = `"\\${c} \\\\"`;\n',
-        '"${c} \\"',
-      ],
-      [
-        'Bun',
-        '// Bun Snapshot v1, https://bun.sh/docs/test/snapshots\n\nexports[`a b 1`] = `"\\x00 \\uFEFF \\v"`;\n',
-        '"\x00 \ufeff \v"',
-      ],
-    ];
-
-    for (const [name, content, value] of files)
-      assert.deepStrictEqual(
-        [...parseSnapshotFile(content).values()],
-        [value],
-        name
-      );
-  });
-
+describe('Snapshot file: reading', () => {
   it('accepts a file that an editor saved with other blank lines', () => {
-    const content = `\ufeff${header}\nexports[\`a\`] = \`1\`;\nexports[\`b\`] = \`2\`;\n  \n\n`;
+    const content = `${header}\nexports[\`a\`] = \`1\`;\nexports[\`b\`] = \`2\`;\n  \n\n`;
 
     assert.deepStrictEqual(
       [...parseSnapshotFile(content)],
@@ -172,71 +143,80 @@ describe('Snapshot file: reading what others wrote', () => {
 describe('Snapshot file: refusing what cannot be trusted', () => {
   it('says the line and the problem', () => {
     const cases: [name: string, lines: string[], problem: RegExp][] = [
-      ['empty file', [], /^Line 1: expected the header "\/\/ Poku Snapshot v1/],
+      [
+        'empty file',
+        [],
+        /^Line 1: this is not a snapshot of Poku, which starts with "\/\/ Poku Snapshot v1, .+"\. Fix it, or delete the file and run the tests again/,
+      ],
       [
         'file without a header',
         ['exports[`a`] = `1`;', ''],
-        /^Line 1: expected the header/,
+        /^Line 1: this is not a snapshot of Poku/,
       ],
       [
         'header cut short',
         ['// Poku Snapshot v1, https://poku'],
-        /^Line 1: expected the header/,
+        /^Line 1: this is not a snapshot of Poku/,
       ],
       [
-        'unknown version',
-        ['// Poku Snapshot v2, https://poku.io', ''],
-        /^Line 1: expected version 1 of the format, but the header says version 2\.$/,
+        'another version of the header',
+        [header.replace('v1', 'v2'), '', 'exports[`a`] = `1`;', ''],
+        /^Line 1: this is not a snapshot of Poku/,
+      ],
+      [
+        'text before the header',
+        ['// saved by hand', header, ''],
+        /^Line 1: this is not a snapshot of Poku/,
       ],
       [
         'conflict between entries',
         [header, '', '<<<<<<< HEAD', 'exports[`a`] = `1`;', '======='],
-        /^Line 3: a merge conflict was not resolved\.$/,
+        /^Line 3: a merge conflict was not resolved\. Fix it, or delete the file/,
       ],
       [
         'conflict inside a value',
-        [header, '', 'exports[`a`] = `', '{', '<<<<<<< HEAD', '  "a": 1,'],
-        /^Line 5: a merge conflict was not resolved\.$/,
+        [header, '', 'exports[`a`] = `{', '<<<<<<< HEAD', '  "a": 1,'],
+        /^Line 4: a merge conflict was not resolved\./,
       ],
       [
         'end of a conflict left behind',
-        [header, '', 'exports[`a`] = `', '{', '>>>>>>> branch', '}', '`;', ''],
-        /^Line 5: a merge conflict was not resolved\.$/,
+        [header, '', 'exports[`a`] = `{', '>>>>>>> branch', '}`;', ''],
+        /^Line 4: a merge conflict was not resolved\./,
       ],
       [
         'value cut short',
         [header, '', 'exports[`a`] = `1`;', '', 'exports[`b`] = `', '{'],
-        /^Line 5: the file ends before this entry does\.$/,
+        /^Line 5: the file ends before this entry does\./,
       ],
       [
         'name cut short',
         [header, '', 'exports[`a'],
-        /^Line 3: the file ends before this entry does\.$/,
+        /^Line 3: the file ends before this entry does\./,
       ],
       [
         'value that was never closed',
         [header, '', 'exports[`a`] = `1;', '', 'exports[`b`] = `2`;', ''],
-        /^Line 5: expected `; in the entry that starts on line 3\./,
+        /^Line 5: expected `; in the entry that starts on line 3 \(an entry is written as /,
       ],
       [
         'code instead of an entry',
         [header, '', 'process.exit(1);', ''],
-        /^Line 3: expected exports\[` in the entry that starts on line 3\./,
+        /^Line 3: expected exports\[` in the entry that starts on line 3 \(an entry is written as /,
       ],
       [
         'code inside a value',
         [header, '', 'exports[`a`] = `', '${process.exit(1)}', '`;', ''],
-        /^Line 4: expected \\\$\{ instead of \$\{$/,
+        /^Line 4: expected \\\$\{ instead of \$\{\./,
       ],
       [
-        'escape that does not exist',
-        [header, '', 'exports[`a`] = `\\u00`;', ''],
-        /^Line 3: expected \\\\ instead of \\$/,
+        'escape that Poku does not write',
+        [header, '', 'exports[`a`] = `\\x00`;', ''],
+        /^Line 3: expected \\\\ instead of \\\./,
       ],
       [
         'name used twice',
         [header, '', 'exports[`a`] = `1`;', '', 'exports[`a`] = `2`;', ''],
-        /^Line 5: the name of this entry is already in use\.$/,
+        /^Line 5: the name of this entry is already in use\./,
       ],
     ];
 

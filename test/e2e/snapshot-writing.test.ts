@@ -44,7 +44,7 @@ for (const isolation of ['process', 'none']) {
     });
 
     await it('leaves the file and the output alone when nothing changed', async () => {
-      const content = contentOf({ total: '1' }).replace('Poku', 'Jest');
+      const content = `${contentOf({ total: '1' })}\n\n`;
 
       await project.remove();
       await project.writeTest('users', `assert.snapshot(1, 'total');`);

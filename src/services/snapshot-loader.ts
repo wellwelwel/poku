@@ -4,6 +4,7 @@ import process from 'node:process';
 import { peekInProcessFile } from '../configs/in-process-file.js';
 import { GLOBAL } from '../configs/poku.js';
 import { hasOnly } from '../parsers/get-arg.js';
+import { serialize } from '../parsers/output.js';
 import { processAssert } from './assert.js';
 
 const { argv: initialArgv, env: initialEnv } = process;
@@ -15,6 +16,7 @@ const loadAssertion = (): AssertSnapshot => {
     createRequire(import.meta.url)('./snapshot-assertion.ts');
 
   return createSnapshot({
+    serialize,
     processAssert,
     peekInProcessFile,
     GLOBAL,
