@@ -269,6 +269,37 @@ describe('Snapshot value: the text that Vitest and Jest store', () => {
         runInNewContext('[new Map([[1, new Date(0)]]), new Error("a")]'),
         '[\n  Map {\n    1 => 1970-01-01T00:00:00.000Z,\n  },\n  [Error: a],\n]',
       ],
+      [
+        'ArrayBuffer',
+        runInNewContext('new Uint8Array([1, 255]).buffer'),
+        'ArrayBuffer [\n  1,\n  -1,\n]',
+      ],
+      [
+        'subclass of ArrayBuffer',
+        runInNewContext('new (class Bytes extends ArrayBuffer {})(1)'),
+        'Bytes [\n  0,\n]',
+      ],
+      [
+        'DataView over a part of its buffer',
+        runInNewContext('new DataView(new Uint8Array([1, 2, 3]).buffer, 1, 1)'),
+        'DataView [\n  2,\n]',
+      ],
+      [
+        'typed array',
+        runInNewContext('new Uint8Array([1, 255])'),
+        'Uint8Array [\n  1,\n  255,\n]',
+      ],
+      ['Set', runInNewContext('new Set([1])'), 'Set {\n  1,\n}'],
+      ['RegExp', runInNewContext('/a/g'), '/a/g'],
+      ['WeakMap', runInNewContext('new WeakMap()'), 'WeakMap {}'],
+      ['Symbol object', runInNewContext('Object(Symbol("a"))'), 'Symbol(a)'],
+      [
+        'error with a tag of its own',
+        runInNewContext(
+          'new (class Tagged extends Error { get [Symbol.toStringTag]() { return "Tagged"; } })("a")'
+        ),
+        '[Error: a]',
+      ],
     ]);
   });
 });

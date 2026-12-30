@@ -1,9 +1,15 @@
 import type { AssertSnapshot, ProcessAssertionOptions } from './assert.js';
 import type { AssertionCaptureState } from './assertion-capture.js';
 import type { InProcessFile } from './in-process-file.js';
+import type { Global } from './poku.js';
 import type { RetryScope } from './retry.js';
 
 export type SnapshotMode = 'new' | 'all' | 'none';
+
+export type SnapshotLiteral = {
+  text: string;
+  end: number;
+};
 
 export type SnapshotCore = {
   processAssert: (
@@ -11,11 +17,11 @@ export type SnapshotCore = {
     options: ProcessAssertionOptions
   ) => void;
   peekInProcessFile: () => InProcessFile | undefined;
+  GLOBAL: Pick<Global, 'configs'>;
+  argv: string[];
+  env: NodeJS.ProcessEnv;
+  hasOnly: boolean;
   stackStartFn: AssertSnapshot;
-};
-
-export type SnapshotModule = {
-  createSnapshot: (core: SnapshotCore) => AssertSnapshot;
 };
 
 export type StoredSnapshots = {
@@ -33,9 +39,10 @@ export type SnapshotStore = StoredSnapshots & {
   location: string;
   mode: SnapshotMode;
   owner: InProcessFile | undefined;
+  core: SnapshotCore;
   taken: Map<string, SnapshotTake>;
   captured: WeakMap<AssertionCaptureState, Map<string, string>>;
-  attempted: WeakSet<RetryScope>;
+  watched: WeakSet<RetryScope>;
 };
 
 export type SnapshotFailure = {

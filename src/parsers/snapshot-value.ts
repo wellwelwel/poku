@@ -1,10 +1,11 @@
 import type { ValueSerializer } from '../@types/serializer.js';
 import { EventEmitter } from 'node:events';
+import { types } from 'node:util';
 import { serializerRegistry } from '../configs/serializers.js';
+import { normalizeLineBreaks } from './snapshot-format.js';
 
 const INDENT = '  ';
 const MAX_LENGTH = 2 ** 27;
-const CARRIAGE_RETURN_LINE_BREAK = /\r\n?/g;
 const REGEXP_SYNTAX = /[$()*+.?[\\\]^{|}]/g;
 const LISTS = new Set([
   'Arguments',
@@ -107,12 +108,23 @@ const isMap = (value: object): value is Map<unknown, unknown> =>
 
 const isSet = (value: object): value is Set<unknown> => kindOf(value) === 'Set';
 
+const isArrayBuffer = (value: object): value is ArrayBuffer =>
+  kindOf(value) === 'ArrayBuffer';
+
+const isDataView = (value: object): value is DataView =>
+  kindOf(value) === 'DataView';
+
+const isError = (value: object): boolean =>
+  kindOf(value) === 'Error' ||
+  value instanceof Error ||
+  types.isNativeError(value);
+
 const isList = (value: object): value is ArrayLike<unknown> =>
   LISTS.has(kindOf(value));
 
 const readList = (list: ArrayLike<unknown>): ArrayLike<unknown> => {
-  if (list instanceof ArrayBuffer) return new Int8Array(list);
-  if (list instanceof DataView)
+  if (isArrayBuffer(list)) return new Int8Array(list);
+  if (isDataView(list))
     return new Int8Array(list.buffer, list.byteOffset, list.byteLength);
 
   return list;
@@ -163,8 +175,7 @@ const printWithoutItems = (value: object): string | undefined => {
         .replace(REGEXP_SYNTAX, '\\$&');
   }
 
-  if (kind === 'Error' || value instanceof Error)
-    return `[${Error.prototype.toString.call(value)}]`;
+  if (isError(value)) return `[${Error.prototype.toString.call(value)}]`;
   if (value === Reflect.get(globalThis, 'window')) return `[${nameOf(value)}]`;
 };
 
@@ -286,10 +297,7 @@ const describeError = (error: unknown): string => {
 
 export const serializeSnapshot = (value: unknown): string => {
   try {
-    return print(value, new Set(), '').replace(
-      CARRIAGE_RETURN_LINE_BREAK,
-      '\n'
-    );
+    return normalizeLineBreaks(print(value, new Set(), ''));
   } catch (error) {
     throw new TypeError(
       `The value cannot be stored in a snapshot. Reason: ${describeError(error)}`

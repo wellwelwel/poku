@@ -2,28 +2,65 @@ import type {
   AssertSnapshot,
   ProcessAssertionOptions,
 } from '../@types/assert.js';
+import type { ValueSerializer } from '../@types/serializer.js';
 import type { SnapshotFailure } from '../@types/snapshot.js';
 import { AssertionError } from 'node:assert';
+import { peekAssertionCapture } from '../configs/assertion-capture.js';
 import { serializerRegistry } from '../configs/serializers.js';
-
-const serializerName = 'poku/snapshot';
 
 class SnapshotText extends String {}
 
-const printAsText = (text: string | undefined): SnapshotText | undefined => {
-  if (text === undefined) return;
-
-  serializerRegistry.set(serializerName, {
-    name: serializerName,
-    test: (value) => value instanceof SnapshotText,
-    serialize: String,
-  });
-
-  return new SnapshotText(text);
+const textSerializer: ValueSerializer = {
+  name: 'poku/snapshot',
+  test: (value) => value instanceof SnapshotText,
+  serialize: String,
 };
 
-export const stopPrintingAsText = (): void => {
-  serializerRegistry.delete(serializerName);
+const toText = (text: string | undefined): SnapshotText | undefined =>
+  text === undefined ? undefined : new SnapshotText(text);
+
+const showOnlyText = (): void => {
+  Object.defineProperties(serializerRegistry, {
+    size: { configurable: true, value: 1 },
+    values: {
+      configurable: true,
+      value: () => [textSerializer].values(),
+    },
+  });
+};
+
+const showRegistry = (): void => {
+  Reflect.deleteProperty(serializerRegistry, 'size');
+  Reflect.deleteProperty(serializerRegistry, 'values');
+};
+
+const printOnlyText = (print: () => void): void => {
+  showOnlyText();
+
+  try {
+    print();
+  } finally {
+    showRegistry();
+  }
+};
+
+export const printAsText = (print: () => void): void => {
+  const capture = peekAssertionCapture();
+
+  if (!capture) {
+    printOnlyText(print);
+    return;
+  }
+
+  const { reports } = capture;
+  const firstReport = reports.length;
+
+  try {
+    print();
+  } finally {
+    for (const report of reports.splice(firstReport))
+      reports.push(() => printAsText(report));
+  }
 };
 
 export const describeFailure = (
@@ -41,8 +78,8 @@ export const createFailureError = (
 ): AssertionError =>
   new AssertionError({
     message: reason,
-    actual: printAsText(values?.actual),
-    expected: printAsText(values?.expected),
+    actual: toText(values?.actual),
+    expected: toText(values?.expected),
     operator: 'snapshot',
     stackStartFn,
   });

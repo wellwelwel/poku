@@ -1,13 +1,12 @@
-import type { SnapshotMode } from '../@types/snapshot.js';
-import { argv, env } from 'node:process';
+import type { SnapshotCore, SnapshotMode } from '../@types/snapshot.js';
 
 const falsyValues = ['', '0', 'false'];
 
-const isUpdating = (): boolean =>
+const isUpdating = ({ argv, env }: SnapshotCore): boolean =>
   env.POKU_UPDATE_SNAPSHOT === 'true' || argv.includes('--updateSnapshot');
 
-export const getSnapshotMode = (): SnapshotMode => {
-  if (isUpdating()) return 'all';
+export const getSnapshotMode = (core: SnapshotCore): SnapshotMode => {
+  if (isUpdating(core)) return 'all';
 
-  return falsyValues.includes(env.CI ?? '') ? 'new' : 'none';
+  return falsyValues.includes(core.env.CI ?? '') ? 'new' : 'none';
 };

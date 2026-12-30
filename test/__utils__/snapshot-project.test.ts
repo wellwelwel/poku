@@ -20,6 +20,9 @@ import {
 } from '../../../../src/modules/plugins.js';
 `;
 
+const header =
+  '// Poku Snapshot v1, https://poku.io/docs/documentation/assert/snapshot\n';
+
 const readIfPresent = async (path: string): Promise<string | undefined> => {
   try {
     return await readFile(path, 'utf8');
@@ -28,12 +31,20 @@ const readIfPresent = async (path: string): Promise<string | undefined> => {
   }
 };
 
-const createEnv = (env: Record<string, string>) => ({
+export const createEnv = (env: Record<string, string> = {}) => ({
   ...process.env,
   CI: '',
+  FILTER: '',
   POKU_UPDATE_SNAPSHOT: '',
   ...env,
 });
+
+export const contentOf = (entries: Record<string, string>): string =>
+  Object.entries(entries).reduce(
+    (content, [name, value]) =>
+      `${content}\nexports[\`${name}\`] = \`${value}\`;\n`,
+    header
+  );
 
 export const createSnapshotProject = async (
   name: string,
@@ -78,7 +89,7 @@ export const createSnapshotProject = async (
         [...runner(`_.${ext}`), `${directory}/${file}.${ext}`, options]
           .join(' ')
           .trim(),
-        { env: createEnv({}) }
+        { env: createEnv() }
       );
 
       return { exitCode, output: stripAnsi(stdout + stderr) };

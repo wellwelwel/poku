@@ -1,4 +1,5 @@
-import type { SnapshotLiteral } from '../@types/snapshot-format.js';
+import type { SnapshotLiteral } from '../@types/snapshot.js';
+import { compareNaturally } from './natural-order.js';
 
 const HEADER =
   '// Poku Snapshot v1, https://poku.io/docs/documentation/assert/snapshot';
@@ -20,55 +21,6 @@ const CONTROL_ESCAPES: Record<string, string> = {
   r: '\r',
   t: '\t',
   v: '\v',
-};
-const COMMA_RANK = 44;
-const ORDER_AFTER_COMMA =
-  './:;<=>?@[\\]^_`{|}~\x7f-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
-
-const isDigit = (character: string): boolean =>
-  character >= '0' && character <= '9';
-
-const startsNumber = (character: string): boolean =>
-  character >= '1' && character <= '9';
-
-const countDigits = (text: string, start: number): number => {
-  let end = start;
-
-  while (end < text.length && isDigit(text[end])) end++;
-
-  return end - start;
-};
-
-const rankOf = (character: string): number => {
-  const position = ORDER_AFTER_COMMA.indexOf(character);
-
-  return position === -1 ? character.charCodeAt(0) : COMMA_RANK + 1 + position;
-};
-
-const compareNaturally = (left: string, right: string): number => {
-  const shortest = Math.min(left.length, right.length);
-  let index = 0;
-  let isInsideNumber = false;
-
-  while (index < shortest && left[index] === right[index]) {
-    isInsideNumber = isInsideNumber
-      ? isDigit(left[index])
-      : startsNumber(left[index]);
-    index++;
-  }
-
-  if (index === shortest) return left.length - right.length;
-
-  if (
-    isInsideNumber ||
-    (startsNumber(left[index]) && startsNumber(right[index]))
-  ) {
-    const difference = countDigits(left, index) - countDigits(right, index);
-
-    if (difference !== 0) return difference;
-  }
-
-  return rankOf(left[index]) - rankOf(right[index]);
 };
 
 const lineOf = (content: string, position: number): number =>
@@ -181,9 +133,12 @@ const addLineBreaks = (value: string): string =>
 const removeLineBreaks = (value: string): string =>
   value.startsWith('\n') && value.endsWith('\n') ? value.slice(1, -1) : value;
 
+export const normalizeLineBreaks = (text: string): string =>
+  text.replace(CARRIAGE_RETURN_LINE_BREAK, '\n');
+
 export const parseSnapshotFile = (content: string): Map<string, string> => {
   const entries = new Map<string, string>();
-  const text = content.replace(CARRIAGE_RETURN_LINE_BREAK, '\n');
+  const text = normalizeLineBreaks(content);
 
   checkConflicts(text);
 

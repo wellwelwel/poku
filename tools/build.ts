@@ -48,7 +48,7 @@ const stripShebang: Plugin = {
   },
 };
 
-const locateSnapshotAssertion = (format: 'es' | 'cjs'): Plugin => ({
+const locateSnapshotAssertion = (format: BundleConfig['format']): Plugin => ({
   name: 'poku-locate-snapshot-assertion',
   transform(code, moduleId) {
     if (!normalizePath(moduleId).endsWith('/src/services/snapshot-loader.ts'))

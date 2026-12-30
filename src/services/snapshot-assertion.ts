@@ -1,7 +1,4 @@
-import type {
-  AssertSnapshot,
-  ProcessAssertionOptions,
-} from '../@types/assert.js';
+import type { AssertSnapshot } from '../@types/assert.js';
 import type {
   SnapshotCore,
   SnapshotFailure,
@@ -9,7 +6,11 @@ import type {
 } from '../@types/snapshot.js';
 import { serializeSnapshot } from '../parsers/snapshot-value.js';
 import { findWriteRefusal } from './snapshot-access.js';
-import { createFailureError, describeFailure } from './snapshot-failure.js';
+import {
+  createFailureError,
+  describeFailure,
+  printAsText,
+} from './snapshot-failure.js';
 import { openStore } from './snapshot-store.js';
 import { findTaken, keepTaken } from './snapshot-takes.js';
 
@@ -94,54 +95,50 @@ const take = (
   keepTaken(store, name, actual, onReusedName);
 };
 
-export const createSnapshot = ({
-  processAssert,
-  peekInProcessFile,
-  stackStartFn,
-}: SnapshotCore): AssertSnapshot => {
-  const report = (
-    name: string,
-    findFailure: () => SnapshotFailure | undefined
-  ): void => {
-    const options: ProcessAssertionOptions = { message: name };
+export const createSnapshot = (core: SnapshotCore): AssertSnapshot => {
+  const { processAssert, stackStartFn } = core;
 
-    processAssert(() => {
-      const failure = findFailure();
+  const fail = (name: string, failure: SnapshotFailure): void =>
+    printAsText(() =>
+      processAssert(
+        () => {
+          throw createFailureError(failure, stackStartFn);
+        },
+        describeFailure(name, failure)
+      )
+    );
 
-      if (!failure) return;
-
-      Object.assign(options, describeFailure(name, failure));
-
-      throw createFailureError(failure, stackStartFn);
-    }, options);
-  };
-
-  const reportLater = (name: string, failure: SnapshotFailure): void => {
+  const failLater = (name: string, failure: SnapshotFailure): void => {
     try {
-      report(name, () => failure);
+      fail(name, failure);
     } catch {}
   };
 
+  const takeValue = (
+    value: unknown,
+    name: string
+  ): SnapshotFailure | undefined => {
+    const store = openStore(core);
+
+    if (!store) return missingFile;
+    if (store.problem)
+      return { reason: `${store.location} cannot be read: ${store.problem}` };
+
+    const actual = printValue(value);
+
+    if (typeof actual !== 'string') return actual;
+
+    return take(store, name, actual, (firstValue) =>
+      failLater(name, reusedName(actual, firstValue))
+    );
+  };
+
   return (value, name) => {
-    if (typeof name !== 'string' || !name.trim()) {
-      report('', () => missingName);
-      return;
-    }
+    if (typeof name !== 'string' || !name.trim()) return fail('', missingName);
 
-    report(name, () => {
-      const store = openStore(peekInProcessFile());
+    const failure = takeValue(value, name);
 
-      if (!store) return missingFile;
-      if (store.problem)
-        return { reason: `${store.location} cannot be read: ${store.problem}` };
-
-      const actual = printValue(value);
-
-      if (typeof actual !== 'string') return actual;
-
-      return take(store, name, actual, (firstValue) =>
-        reportLater(name, reusedName(actual, firstValue))
-      );
-    });
+    if (failure) fail(name, failure);
+    else processAssert(() => {}, { message: name });
   };
 };

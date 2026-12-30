@@ -29,6 +29,7 @@ npx poku --updateSnapshot ./test
 ```
 
 - Short flag: `-u`.
+- The flag is written alone: with a value, as in `--updateSnapshot=true`, it does nothing.
 
 Without the **CLI**, use the long flag, either in a script that calls [`poku()`](/docs/documentation/poku/programmatic-api) or in a test file that you run directly:
 
@@ -57,7 +58,7 @@ These messages are shown by the `poku` and `classic` [reporters](/docs/documenta
 <hr />
 
 :::caution
-The flag accepts any value, including in CI. Update only the tests you changed and review the `.snap` files before committing them.
+The flag accepts every new and changed value as correct, including in CI. Update only the tests you changed and review the `.snap` files before committing them.
 :::
 
 :::info

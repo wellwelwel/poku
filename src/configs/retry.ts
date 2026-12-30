@@ -24,7 +24,9 @@ const findScope = (
   return scope;
 };
 
-const findRetry = (origin: RetryScope | undefined): RetryScope | undefined =>
+export const findRetry = (
+  origin: RetryScope | undefined
+): RetryScope | undefined =>
   findScope(origin, ({ attempt }) => attempt !== undefined);
 
 const findAdoption = (

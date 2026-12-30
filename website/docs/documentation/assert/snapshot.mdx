@@ -118,7 +118,7 @@ for (const language of ['en', 'pt']) {
 ```
 
 - Using a name again in the same test file passes with the same value and fails with a different one.
-- Each test file has its own `.snap`, so different files can use the same name. A snapshot taken by a helper goes to the `.snap` of the test file that is running. The [hooks of the config file](/docs/documentation/helpers/before-after-each/per-file) run outside of the test files, so a snapshot fails there.
+- Each test file has its own `.snap`, so different files can use the same name. A snapshot taken by a helper goes to the `.snap` of the test file that is running, and one taken in a `Worker` or a child process stays beside the script that it runs. The [hooks of the config file](/docs/documentation/helpers/before-after-each/per-file) run outside of the test files, so a snapshot fails there.
 - Changing the title of a test or the order of the tests doesn't affect the snapshots.
 - To rename a snapshot, change its name both in the test and in the `.snap` file.
 
@@ -173,7 +173,7 @@ test(() => {
 
 ### Custom classes
 
-An instance is stored with the name of its class and its own properties, or with what its `toJSON()` returns. Its private fields (`#`) and the getters of the class don't show.
+An instance is stored with the name of its class and its own properties, or with what its `toJSON()` returns. Its private fields (`#`) and the getters of the class don't show, and neither do its symbol keys when the class extends one of the runtime, such as `EventEmitter`.
 
 To choose the text yourself, use [`registerSerializer`](/docs/documentation/plugins/serializers) in the test file or in a file that it imports:
 
@@ -242,7 +242,7 @@ deno run --allow-read --allow-write --allow-env npm:poku --isolation=none
 
 <FAQ title='When is the file read and written?'>
 
-It's read on the first snapshot of the test file and written when the test file ends, even if another assertion fails. A test that mocks `node:fs` has to restore it before that first snapshot, and mocks made after it have no effect on the file.
+It's read on the first snapshot of the test file and written when the test file ends, even if another assertion fails. A test that mocks `node:fs`, or that changes `process.env.CI` or an item of `process.argv`, has to restore it before that first snapshot, and what changes after it has no effect on the file.
 
 With the default isolation, a test file stopped by [`timeout`](/docs/documentation/poku/options/timeout) or by a signal doesn't write its snapshots, and the next run takes them again.
 
@@ -250,7 +250,7 @@ With the default isolation, a test file stopped by [`timeout`](/docs/documentati
 
 <FAQ title='What happens in a retry?'>
 
-Each attempt of [`retry`](/docs/documentation/helpers/retry) can use the same names again, and the values of the last attempt are the ones that count.
+Each attempt of [`retry`](/docs/documentation/helpers/retry) can use the same names again, and the values of the last attempt are the ones that count. In a listener created before the `retry`, this only works with `AsyncResource.bind`, as explained in "Failures Outside the Block" on that page.
 
 </FAQ>
 

@@ -1,21 +1,15 @@
 import { readdir, writeFile } from 'node:fs/promises';
 import { ext } from '../__utils__/capture-cli.test.js';
-import { createSnapshotProject } from '../__utils__/snapshot-project.test.js';
+import {
+  contentOf,
+  createSnapshotProject,
+} from '../__utils__/snapshot-project.test.js';
 import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
 import { it } from '../../src/modules/helpers/it.js';
 import { isWindows } from '../../src/parsers/os.js';
 
-const header =
-  '// Poku Snapshot v1, https://poku.io/docs/documentation/assert/snapshot\n';
 const project = await createSnapshotProject('writing');
-
-const contentOf = (entries: Record<string, string>) =>
-  Object.entries(entries).reduce(
-    (content, [name, value]) =>
-      `${content}\nexports[\`${name}\`] = \`${value}\`;\n`,
-    header
-  );
 
 for (const isolation of ['process', 'none']) {
   const options = `--isolation=${isolation}`;
@@ -56,8 +50,11 @@ for (const isolation of ['process', 'none']) {
       await project.writeTest('users', `assert.snapshot(1, 'total');`);
       await project.writeSnapshot('users', content);
 
-      const { output } = await project.run(`${options} --updateSnapshot`);
+      const { exitCode, output } = await project.run(
+        `${options} --updateSnapshot`
+      );
 
+      assert.strictEqual(exitCode, 0, 'Exit code');
       assert.doesNotMatch(output, /Snapshots/);
       assert.strictEqual(await project.readSnapshot('users'), content);
     });
@@ -209,7 +206,7 @@ for (const isolation of ['process', 'none']) {
         );
         await project.writeSnapshot('users', content);
 
-        const { output } = await project.run();
+        const { output } = await project.run(options);
 
         assert.match(output, /replaced true/);
         assert.strictEqual(
@@ -437,8 +434,10 @@ await describe('Writing at the end of the process', async () => {
       contentOf({ other: '2', total: '1' })
     );
   });
+});
 
-  await it('leaves no serializer behind for the next file without isolation', async () => {
+await describe('A file without isolation', async () => {
+  await it('leaves no serializer behind for the next one', async () => {
     await project.remove();
     await project.writeTest('first', `assert.snapshot('actual', 'value');`);
     await project.writeTest(
@@ -476,7 +475,7 @@ await describe('Writing at the end of the process', async () => {
     assert.doesNotMatch(output, /Snapshots not used/);
   });
 
-  await it('leaves no listener behind after each file without isolation', async () => {
+  await it('leaves no listener behind for the next one', async () => {
     const files = Array.from({ length: 12 }, (_, index) => `file-${index}`);
 
     await project.remove();

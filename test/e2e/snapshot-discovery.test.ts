@@ -1,5 +1,4 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
-import process from 'node:process';
 import {
   ext,
   inspectPoku,
@@ -7,7 +6,10 @@ import {
   stripAnsi,
   watchCLI,
 } from '../__utils__/capture-cli.test.js';
-import { createSnapshotProject } from '../__utils__/snapshot-project.test.js';
+import {
+  createEnv,
+  createSnapshotProject,
+} from '../__utils__/snapshot-project.test.js';
 import { GLOBAL } from '../../src/configs/poku.js';
 import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
@@ -45,7 +47,9 @@ await describe('A snapshot file', async () => {
     ['its own path is given', snapshotFile],
   ])
     await it(`is not a test when ${situation}`, async () => {
-      const { exitCode, stdout } = await inspectPoku(command);
+      const { exitCode, stdout } = await inspectPoku(command, {
+        env: createEnv(),
+      });
 
       assert.strictEqual(exitCode, 0, 'Exit code');
       assert.doesNotMatch(stripAnsi(stdout), /(PASS|FAIL) ›/, 'No file ran');
@@ -82,7 +86,8 @@ await describe('A snapshot file', async () => {
 
   await it('is not listed among the test files', async () => {
     const { stdout } = await inspectPoku(
-      `--listFiles --filter=users ${directory}`
+      `--listFiles --filter=users ${directory}`,
+      { env: createEnv() }
     );
 
     assert.match(stdout, new RegExp(`users\\.test\\.${ext}\\n`));
@@ -102,7 +107,7 @@ await describe('A snapshot file', async () => {
     await it('does not start a run when it changes in watch mode', async () => {
       const watcher = watchCLI('--watchInterval=60000', {
         cwd: directory,
-        env: { ...process.env, CI: '' },
+        env: createEnv(),
       });
       const countRuns = () =>
         watcher.getOutput().stdout.match(/✔ total/g)?.length ?? 0;

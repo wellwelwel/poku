@@ -1,14 +1,15 @@
 import { ext, inspectPoku } from '../__utils__/capture-cli.test.js';
-import { createSnapshotProject } from '../__utils__/snapshot-project.test.js';
+import {
+  contentOf,
+  createSnapshotProject,
+} from '../__utils__/snapshot-project.test.js';
 import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
 import { it } from '../../src/modules/helpers/it.js';
 
 const project = await createSnapshotProject('flag');
-const header =
-  '// Poku Snapshot v1, https://poku.io/docs/documentation/assert/snapshot\n';
-const stored = `${header}\nexports[\`value\`] = \`"stored"\`;\n`;
-const updated = `${header}\nexports[\`value\`] = \`"actual"\`;\n`;
+const stored = contentOf({ value: '"stored"' });
+const updated = contentOf({ value: '"actual"' });
 
 const enforce = (options: string) =>
   inspectPoku(`--enforce ${options}`, { cwd: project.directory });
@@ -20,12 +21,6 @@ const prepare = async () => {
 };
 
 await describe('The flag that updates snapshots', async () => {
-  await it('is in the help', async () => {
-    const { stdout } = await inspectPoku('--help');
-
-    assert.match(stdout, /--updateSnapshot, -u /);
-  });
-
   for (const flag of ['--updateSnapshot', '-u']) {
     await it(`is accepted by --enforce as ${flag}`, async () => {
       const { exitCode, stdout } = await enforce(flag);

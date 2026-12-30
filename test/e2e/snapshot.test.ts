@@ -1,16 +1,20 @@
-import { readdir } from 'node:fs/promises';
+import { readdir, readFile } from 'node:fs/promises';
 import { ext } from '../__utils__/capture-cli.test.js';
-import { createSnapshotProject } from '../__utils__/snapshot-project.test.js';
+import {
+  contentOf,
+  createSnapshotProject,
+} from '../__utils__/snapshot-project.test.js';
 import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
 import { it } from '../../src/modules/helpers/it.js';
 
-const header =
-  '// Poku Snapshot v1, https://poku.io/docs/documentation/assert/snapshot\n';
 const project = await createSnapshotProject('modes');
 const location = project.patternOfSnapshot('value');
-const stored = `${header}\nexports[\`value\`] = \`"stored"\`;\n`;
-const actual = `${header}\nexports[\`value\`] = \`"actual"\`;\n`;
+const stored = contentOf({ value: '"stored"' });
+const actual = contentOf({ value: '"actual"' });
+const storedLines = contentOf({ lines: '\n"first\nstored"\n' });
+const actualByLine = /Actual:\n +"first\n +actual"\n/;
+const expectedByLine = /Expected \(.+\):\n +"first\n +stored"\n/;
 
 const takeValue = async (
   content: string | undefined,
@@ -93,15 +97,7 @@ await describe('A snapshot', async () => {
       content: stored,
     },
     {
-      name: 'different from its entry is rewritten with --updateSnapshot',
-      stored,
-      options: '--updateSnapshot',
-      env: {},
-      exitCode: 0,
-      content: actual,
-    },
-    {
-      name: 'different from its entry is rewritten with -u',
+      name: 'different from its entry is rewritten in CI with the flag',
       stored,
       options: '-u',
       env: { CI: 'true' },
@@ -212,7 +208,7 @@ await describe('The name of a snapshot', async () => {
 
     assert.strictEqual(
       await project.readSnapshot('value'),
-      `${header}\nexports[\` spaces and > signs \`] = \`1\`;\n\nexports[\`users list\`] = \`2\`;\n`
+      contentOf({ ' spaces and > signs ': '1', 'users list': '2' })
     );
   });
 
@@ -246,7 +242,7 @@ await describe('The value of a snapshot', async () => {
 
     assert.strictEqual(
       await project.readSnapshot('value'),
-      `${header}\nexports[\`user\`] = \`\n{\n  "step": 1,\n}\n\`;\n`
+      contentOf({ user: '\n{\n  "step": 1,\n}\n' })
     );
   });
 
@@ -256,15 +252,12 @@ await describe('The value of a snapshot', async () => {
       'value',
       `assert.snapshot('first\\nactual', 'lines');`
     );
-    await project.writeSnapshot(
-      'value',
-      `${header}\nexports[\`lines\`] = \`\n"first\nstored"\n\`;\n`
-    );
+    await project.writeSnapshot('value', storedLines);
 
     const { output } = await project.run();
 
-    assert.match(output, /Actual:\n +"first\n +actual"\n/);
-    assert.match(output, /Expected \(.+\):\n +"first\n +stored"\n/);
+    assert.match(output, actualByLine);
+    assert.match(output, expectedByLine);
   });
 
   for (const { situation, report } of [
@@ -292,15 +285,162 @@ await describe('The value of a snapshot', async () => {
 
         ${report}`
       );
-      await project.writeSnapshot(
-        'value',
-        `${header}\nexports[\`lines\`] = \`\n"first\nstored"\n\`;\n`
-      );
+      await project.writeSnapshot('value', storedLines);
 
       const { output } = await project.run('--filter=value');
 
+      assert.match(output, actualByLine);
+      assert.match(output, expectedByLine);
+    });
+
+  await it('is printed line by line when a capture reports it after its file ended', async () => {
+    await project.remove();
+    await project.writeTest(
+      'first',
+      `const captured = await captureAssertions(() =>
+        assert.snapshot('first\\nactual', 'lines')
+      );
+
+      setTimeout(() => captured.report(), 50);`
+    );
+    await project.writeTest(
+      'second',
+      `await it(() => new Promise((resolve) => setTimeout(resolve, 500)));`
+    );
+    await project.writeSnapshot('first', storedLines);
+
+    const { output } = await project.run('--isolation=none');
+
+    assert.match(output, actualByLine);
+    assert.match(output, expectedByLine);
+  });
+
+  await it('is printed line by line by each capture that reports it, leaving no serializer behind', async () => {
+    await project.remove();
+    await project.writeTest(
+      'value',
+      `const take = () => assert.snapshot('first\\nactual', 'lines');
+      const captures = [
+        await captureAssertions(take),
+        await captureAssertions(take),
+      ];
+
+      for (const captured of captures) captured.report();
+
+      const serializers = globalThis[Symbol.for('@pokujs/poku.serializers.v1')];
+
+      process.exitCode = 0;
+      console.log('serializers left', serializers.size);`
+    );
+    await project.writeSnapshot('value', storedLines);
+
+    const { output } = await project.run();
+
+    assert.strictEqual(
+      output.match(/Actual:\n +"first\n +actual"\n/g)?.length,
+      2,
+      'Both captures need to print their lines'
+    );
+    assert.match(output, /serializers left 0/);
+  });
+
+  for (const { situation, serializer } of [
+    {
+      situation: 'accepts every object',
+      serializer: `{ test: () => true, serialize: () => '[object]' }`,
+    },
+    {
+      situation: 'does not expect it',
+      serializer: `{
+        test: () => { throw new Error('unexpected object'); },
+        serialize: () => '',
+      }`,
+    },
+  ])
+    await it(`is printed line by line when a registered serializer ${situation}`, async () => {
+      await project.remove();
+      await project.writeTest(
+        'value',
+        `registerSerializer({ name: 'broad', ...${serializer} });
+        assert.snapshot('first\\nactual', 'lines');`
+      );
+      await project.writeSnapshot(
+        'value',
+        contentOf({ lines: '\n"first\nstored"\n' })
+      );
+
+      const { output } = await project.run();
+
       assert.match(output, /Actual:\n +"first\n +actual"\n/);
       assert.match(output, /Expected \(.+\):\n +"first\n +stored"\n/);
+    });
+
+  for (const { situation, body } of [
+    {
+      situation: 'a failure',
+      body: 'try { take(); } catch {}',
+    },
+    {
+      situation: 'a capture reported inside another',
+      body: `const outer = await captureAssertions(async () => {
+        const inner = await captureAssertions(take);
+
+        inner.report();
+      });
+
+      outer.report();`,
+    },
+    {
+      situation: 'a reporter that throws',
+      body: `const captured = await captureAssertions(take);
+
+      try {
+        captured.report();
+      } catch (error) {
+        console.log(error.message);
+      }`,
+    },
+  ])
+    await it(`leaves the registered serializers as they were after ${situation}`, async () => {
+      const config = `${project.directory}/poku.config.js`;
+      const hasBrokenReporter = situation === 'a reporter that throws';
+
+      await project.remove();
+      await project.write(
+        'poku.config.js',
+        `import { createReporter } from '../../../../src/modules/plugins.js';
+
+        const onAssertionFailure = () => {
+          throw new Error('the reporter broke');
+        };
+
+        export default {
+          reporter: ${hasBrokenReporter ? 'createReporter({ onAssertionFailure })' : "'poku'"},
+        };`
+      );
+      await project.writeTest(
+        'value',
+        `const registry = globalThis[Symbol.for('@pokujs/poku.serializers.v1')];
+        const take = () => assert.snapshot('actual', 'value');
+
+        for (const name of ['first', 'second'])
+          registerSerializer({ name, test: () => false, serialize: () => '' });
+
+        ${body}
+
+        console.log('left', registry.size, [...registry.values()].map(({ name }) => name).join());`
+      );
+      await project.writeSnapshot('value', stored);
+
+      const { output } = await project.run(
+        `--isolation=none --config=${config}`
+      );
+
+      assert.match(
+        output,
+        hasBrokenReporter ? /the reporter broke/ : /Actual:\n +"actual"\n/
+      );
+      assert.match(output, /left 2 first,second/);
     });
 
   await it('does not change how other assertions print theirs', async () => {
@@ -358,7 +498,7 @@ await describe('The value of a snapshot', async () => {
 
     assert.strictEqual(
       await project.readSnapshot('value'),
-      `${header}\nexports[\`price\`] = \`$10\`;\n`
+      contentOf({ price: '$10' })
     );
   });
 });
@@ -380,11 +520,51 @@ await describe('The file of a snapshot', async () => {
 
     assert.strictEqual(
       await project.readSnapshot('value'),
-      `${header}\nexports[\`one\`] = \`1\`;\n`
+      contentOf({ one: '1' })
     );
     assert.deepStrictEqual(await readdir(`${project.directory}/helpers`), [
       `take.${ext}`,
     ]);
+  });
+
+  await it('stays beside the script of a worker that takes the snapshot', async () => {
+    await project.remove();
+    await project.write(
+      `workers/take.${ext}`,
+      `import { assert } from '../../../../../src/modules/index.js';
+
+      assert.snapshot('from the worker', 'value');`
+    );
+    await project.writeTest(
+      'value',
+      `import { Worker } from 'node:worker_threads';
+
+      assert.snapshot('from the test', 'value');
+
+      await new Promise((resolve, reject) => {
+        const worker = new Worker(new URL('./workers/take.${ext}', import.meta.url));
+
+        worker.on('error', reject);
+        worker.on('exit', resolve);
+      });`
+    );
+
+    const { exitCode, output } = await project.run();
+
+    if (exitCode !== 0) console.log(output);
+
+    assert.strictEqual(exitCode, 0, 'Exit code');
+    assert.strictEqual(
+      await readFile(
+        `${project.directory}/workers/__snapshots__/take.${ext}.snap`,
+        'utf8'
+      ),
+      contentOf({ value: '"from the worker"' })
+    );
+    assert.strictEqual(
+      await project.readSnapshot('value'),
+      contentOf({ value: '"from the test"' })
+    );
   });
 
   for (const isolation of ['process', 'none'])
@@ -402,28 +582,9 @@ await describe('The file of a snapshot', async () => {
       assert.strictEqual(await project.readSnapshot('value'), actual);
     });
 
-  for (const runner of ['Jest', 'Vitest', 'Bun'])
-    await it(`is read when ${runner} wrote it`, async () => {
-      const content = `// ${runner} Snapshot v1, https://example.com\n\nexports[\`value\`] = \`"actual"\`;\n`;
-      const { exitCode, content: kept } = await takeValue(content, '', {
-        CI: 'true',
-      });
-
-      assert.strictEqual(exitCode, 0, 'Exit code');
-      assert.strictEqual(kept, content, 'Snapshot file');
-    });
-
-  await it('is read the same after a checkout with CRLF', async () => {
-    const content = actual.replace(/\n/g, '\r\n');
-    const { exitCode, content: kept } = await takeValue(content, '', {});
-
-    assert.strictEqual(exitCode, 0, 'Exit code');
-    assert.strictEqual(kept, content, 'Snapshot file');
-  });
-
   for (const options of ['', '--updateSnapshot'])
     await it(`is never overwritten when it cannot be read, with "${options}"`, async () => {
-      const content = `${header}\nexports[\`other\`] = \`1\`;\n\n<<<<<<< HEAD\n`;
+      const content = `${contentOf({ other: '1' })}\n<<<<<<< HEAD\n`;
       const {
         exitCode,
         output,
