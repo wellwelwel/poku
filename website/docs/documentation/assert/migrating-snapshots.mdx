@@ -37,7 +37,7 @@ import TabItem from '@theme/TabItem';
   });
 ```
 
-Delete `__snapshots__/users.test.js.snap`.
+Delete `test/__snapshots__/users.test.js.snap`.
 
   </TabItem>
   <TabItem value='Vitest'>
@@ -55,7 +55,7 @@ Delete `__snapshots__/users.test.js.snap`.
   });
 ```
 
-Delete `__snapshots__/users.test.js.snap`.
+Delete `test/__snapshots__/users.test.js.snap`.
 
   </TabItem>
   <TabItem value='Bun'>
@@ -73,7 +73,7 @@ Delete `__snapshots__/users.test.js.snap`.
   });
 ```
 
-Delete `__snapshots__/users.test.js.snap`. In the fourth step, run `bun --bun poku`.
+Delete `test/__snapshots__/users.test.js.snap`. In the fourth step, run `bun --bun poku`.
 
   </TabItem>
   <TabItem value='Node.js'>
@@ -92,13 +92,13 @@ Delete `__snapshots__/users.test.js.snap`. In the fourth step, run `bun --bun po
   });
 ```
 
-Delete `users.test.js.snapshot`, beside the test file. New snapshots don't need a flag, as `--test-update-snapshots`.
+Delete `test/users.test.js.snapshot`. New snapshots are written without a flag such as `--test-update-snapshots`.
 
   </TabItem>
   <TabItem value='Deno'>
 
 ```diff
-+ import { assert, test } from 'npm:poku';
++ import { assert, test } from 'poku';
   import { listUsers } from '../src/users.js';
 
 - Deno.test('lists every user', async (t) => {
@@ -108,7 +108,7 @@ Delete `users.test.js.snapshot`, beside the test file. New snapshots don't need 
   });
 ```
 
-The same goes for `assertSnapshot(t, value)`, from `@std/testing/snapshot`. Delete `__snapshots__/users.test.js.snap`. In the fourth step, allow the tests to write: `deno run npm:poku --denoAllow='read,write,env,run,net'`.
+The same goes for `assertSnapshot(t, value)`, from `@std/testing/snapshot`. Delete `test/__snapshots__/users.test.js.snap`. In the fourth step, allow the tests to write: `deno run npm:poku --denoAllow='read,write,env,run,net'`.
 
   </TabItem>
   <TabItem value='Mocha'>
@@ -128,7 +128,7 @@ The same goes for `assertSnapshot(t, value)`, from `@std/testing/snapshot`. Dele
   });
 ```
 
-Delete `__snapshots__/users.test.js`. For a library that has `toMatchSnapshot`, follow the steps of **Jest**.
+Delete `__snapshots__/users.test.js`, in the root of the project. For a library that has `toMatchSnapshot`, follow the steps of **Jest**.
 
   </TabItem>
 </Tabs>

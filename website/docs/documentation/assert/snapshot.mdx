@@ -154,7 +154,7 @@ The same `.snap` file serves **Node.js**, **Bun**, and **Deno**, so also avoid w
 ### Values that print empty
 
 :::caution
-`Headers`, `FormData`, `Request`, `Response`, `Blob`, `ArrayBuffer`, and a `Promise` without `await` don't show what they hold, so the snapshot passes no matter what is inside.
+An `ArrayBuffer`, a `Blob`, and a `Promise` without `await` don't show what they hold. Neither do `Headers`, `FormData`, `Request`, and `Response` on **Node.js**, and other runtimes print them in their own way. A snapshot of them can pass no matter what is inside.
 :::
 
 Take the snapshot of their content instead:
