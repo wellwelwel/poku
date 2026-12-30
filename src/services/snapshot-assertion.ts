@@ -4,6 +4,7 @@ import type {
   SnapshotFailure,
   SnapshotStore,
 } from '../@types/snapshot.js';
+import { peekAssertionCapture } from '../configs/assertion-capture.js';
 import { printLines } from '../parsers/snapshot-text.js';
 import { findWriteRefusal } from './snapshot-access.js';
 import {
@@ -12,7 +13,7 @@ import {
   printAsText,
 } from './snapshot-failure.js';
 import { openStore } from './snapshot-store.js';
-import { findTaken, keepTaken } from './snapshot-takes.js';
+import { findTaken, keepTaken, noteTaken } from './snapshot-takes.js';
 
 const missingName: SnapshotFailure = {
   reason:
@@ -73,27 +74,8 @@ const compare = (
   if (refusal) return { reason: `Not written to ${location}: ${refusal}` };
 };
 
-const take = (
-  store: SnapshotStore,
-  name: string,
-  actual: string,
-  onReusedName: (firstValue: string) => void
-): SnapshotFailure | undefined => {
-  const firstValue = findTaken(store, name);
-
-  if (firstValue !== undefined && firstValue !== actual)
-    return reusedName(actual, firstValue);
-
-  const failure =
-    firstValue === undefined ? compare(store, name, actual) : undefined;
-
-  if (failure) return failure;
-
-  keepTaken(store, name, actual, onReusedName);
-};
-
 export const createSnapshot = (core: SnapshotCore): AssertSnapshot => {
-  const { processAssert, stackStartFn } = core;
+  const { processAssert, deferToCapture, stackStartFn } = core;
 
   const fail = (name: string, failure: SnapshotFailure): void =>
     printAsText(() =>
@@ -105,35 +87,49 @@ export const createSnapshot = (core: SnapshotCore): AssertSnapshot => {
       )
     );
 
-  const failLater = (name: string, failure: SnapshotFailure): void => {
-    try {
-      fail(name, failure);
-    } catch {}
-  };
-
-  const takeValue = (
-    value: unknown,
-    name: string
+  const settle = (
+    store: SnapshotStore,
+    name: string,
+    actual: string
   ): SnapshotFailure | undefined => {
-    const store = openStore(core);
+    const firstValue = findTaken(store, name) ?? actual;
 
-    if (!store) return missingFile;
-    if (store.problem)
-      return { reason: `${store.location} cannot be read: ${store.problem}` };
+    if (firstValue !== actual) return reusedName(actual, firstValue);
 
-    const actual = print(core, value);
+    const capture = peekAssertionCapture();
 
-    return take(store, name, actual, (firstValue) =>
-      failLater(name, reusedName(actual, firstValue))
-    );
+    if (!capture) {
+      keepTaken(store, name, actual);
+      processAssert(() => {}, { message: name });
+      return;
+    }
+
+    noteTaken(store, capture, name, actual);
+    deferToCapture(capture, () => {
+      const failure = settle(store, name, actual);
+
+      try {
+        if (failure) fail(name, failure);
+      } catch {}
+    });
   };
 
   return (value, name) => {
     if (typeof name !== 'string' || !name.trim()) return fail('', missingName);
 
-    const failure = takeValue(value, name);
+    const store = openStore(core);
+
+    if (!store) return fail(name, missingFile);
+    if (store.problem)
+      return fail(name, {
+        reason: `${store.location} cannot be read: ${store.problem}`,
+      });
+
+    const actual = print(core, value);
+    const isNew = findTaken(store, name) === undefined;
+    const failure =
+      (isNew && compare(store, name, actual)) || settle(store, name, actual);
 
     if (failure) fail(name, failure);
-    else processAssert(() => {}, { message: name });
   };
 };

@@ -17,6 +17,7 @@ export type SnapshotCore = {
     callback: () => void,
     options: ProcessAssertionOptions
   ) => void;
+  deferToCapture: (capture: AssertionCaptureState, report: () => void) => void;
   peekInProcessFile: () => InProcessFile | undefined;
   GLOBAL: Pick<Global, 'configs'>;
   argv: string[];

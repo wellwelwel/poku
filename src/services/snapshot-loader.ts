@@ -6,6 +6,7 @@ import { GLOBAL } from '../configs/poku.js';
 import { hasOnly } from '../parsers/get-arg.js';
 import { serialize } from '../parsers/output.js';
 import { processAssert } from './assert.js';
+import { deferToCapture } from './hold-back.js';
 
 const { argv: initialArgv, env: initialEnv } = process;
 
@@ -18,6 +19,7 @@ const loadAssertion = (): AssertSnapshot => {
   return createSnapshot({
     serialize,
     processAssert,
+    deferToCapture,
     peekInProcessFile,
     GLOBAL,
     argv: initialArgv,

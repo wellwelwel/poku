@@ -1,3 +1,4 @@
+import type { AssertionCaptureState } from '../@types/assertion-capture.js';
 import type { RetryScope } from '../@types/retry.js';
 import type { SnapshotStore } from '../@types/snapshot.js';
 import { peekAssertionCapture } from '../configs/assertion-capture.js';
@@ -60,36 +61,28 @@ export const findTaken = (
   return taken.get(name)?.value;
 };
 
+export const noteTaken = (
+  { captured }: SnapshotStore,
+  capture: AssertionCaptureState,
+  name: string,
+  value: string
+): void => {
+  const values = captured.get(capture) ?? new Map<string, string>();
+
+  captured.set(capture, values.set(name, value));
+};
+
 export const keepTaken = (
   store: SnapshotStore,
   name: string,
-  value: string,
-  onReusedName: (firstValue: string) => void
+  value: string
 ): void => {
-  const { taken, captured } = store;
-  const capture = peekAssertionCapture();
+  const { taken } = store;
+  const holder = findRetry(retries.tracker?.storage.getStore());
+  const take = taken.get(name) ?? { value, holders: new Set() };
 
-  if (!capture) {
-    const holder = findRetry(retries.tracker?.storage.getStore());
-    const take = taken.get(name) ?? { value, holders: new Set() };
-
-    watchRetries(store, holder);
-    take.holders.add(holder);
-    taken.set(name, take);
-    saveIfClosed(store);
-
-    return;
-  }
-
-  const values = captured.get(capture) ?? new Map<string, string>();
-
-  if (values.has(name)) return;
-
-  captured.set(capture, values.set(name, value));
-  capture.reports.push(() => {
-    const firstValue = findTaken(store, name) ?? value;
-
-    if (firstValue === value) keepTaken(store, name, value, onReusedName);
-    else onReusedName(firstValue);
-  });
+  watchRetries(store, holder);
+  take.holders.add(holder);
+  taken.set(name, take);
+  saveIfClosed(store);
 };

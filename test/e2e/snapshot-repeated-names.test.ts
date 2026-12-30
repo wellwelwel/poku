@@ -262,6 +262,62 @@ for (const isolation of ['process', 'none']) {
       assert.deepStrictEqual(entries, ['exports[`attempt`] = `2`;'], 'Entries');
     });
 
+    await it('reports only the failure of a name that another one used, where the test was', async () => {
+      await project.remove();
+      await project.write(
+        'poku.config.js',
+        `import { createReporter } from '../../../../src/modules/plugins.js';
+
+        const print = (event) => ({ message, assertOptions }) =>
+          console.log(event, message ?? assertOptions.message);
+
+        export default {
+          reporter: createReporter({
+            onAssertionSuccess: print('succeeded:'),
+            onAssertionFailure: print('failed:'),
+          }),
+        };`
+      );
+      await project.writeTest(
+        'names',
+        `const captures = [];
+
+        await describe('suite', async () => {
+          await it('test', async () => {
+            assert.ok(true, 'beside');
+
+            for (const value of [1, 2])
+              captures.push(
+                await captureAssertions(() => assert.snapshot(value, 'total'))
+              );
+          });
+        });
+
+        for (const captured of captures) captured.report();
+
+        process.exitCode = 0;`
+      );
+
+      const printed = await project.run(`--isolation=${isolation}`);
+      const received = await project.run(
+        `--isolation=none --updateSnapshot --config=${project.directory}/poku.config.js`
+      );
+      const indentations =
+        printed.output.match(/^ +(?=[✔✘] (beside|total))/gm) ?? [];
+
+      assert.deepStrictEqual(
+        received.output.match(/(succeeded|failed): total/g),
+        ['succeeded: total', 'failed: total'],
+        'Events of the reporter'
+      );
+      assert.strictEqual(indentations.length, 3, 'Lines of the test');
+      assert.strictEqual(
+        new Set(indentations).size,
+        1,
+        'All of them need the depth of the test'
+      );
+    });
+
     await it('fails when another one reported the same name with another value', async () => {
       const { exitCode, output, entries } = await runBody(
         `const captures = await Promise.all([
@@ -279,5 +335,34 @@ for (const isolation of ['process', 'none']) {
     });
   });
 }
+
+await it('A reporter that throws at a captured name fails the file with its error', async () => {
+  await project.remove();
+  await project.write(
+    'poku.config.js',
+    `import { createReporter } from '../../../../src/modules/plugins.js';
+
+    export default {
+      reporter: createReporter({
+        onAssertionSuccess: () => {
+          throw new Error('the reporter broke');
+        },
+      }),
+    };`
+  );
+  await project.writeTest(
+    'names',
+    `const captured = await captureAssertions(() => assert.snapshot(1, 'total'));
+
+    captured.report();`
+  );
+
+  const { exitCode, output } = await project.run(
+    `--isolation=none --config=${project.directory}/poku.config.js`
+  );
+
+  assert.strictEqual(exitCode, 1, 'Exit code');
+  assert.match(output, /Error: the reporter broke/);
+});
 
 await project.remove();

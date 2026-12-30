@@ -4,7 +4,7 @@ import { peekAssertionCapture } from '../configs/assertion-capture.js';
 import { indentation } from '../configs/indentation.js';
 import { GLOBAL, initialReporter } from '../configs/poku.js';
 
-const deferToCapture = (
+export const deferToCapture = (
   capture: AssertionCaptureState,
   report: () => void
 ): void => {
