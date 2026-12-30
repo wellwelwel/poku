@@ -22,12 +22,21 @@ BIN_BUN_NOISO="bun test"
 BIN_POKU_BUN_NOISO="$BIN_POKU_BUN --isolation=none"
 BIN_POKU_DENO_NOISO="$BIN_POKU_DENO --isolation=none"
 
+BIN_POKU_UPDATE="$BIN_POKU --updateSnapshot"
+BIN_JEST_UPDATE="$BIN_JEST --updateSnapshot"
+BIN_VITEST_UPDATE="$BIN_VITEST --update=all"
+BIN_NODE_UPDATE="$BIN_NODE --test-update-snapshots"
+BIN_BUN_UPDATE="$BIN_BUN --update-snapshots"
+BIN_DENO_UPDATE="$BIN_DENO --update-snapshots"
+
 if [ "$MODE" = "all" ]; then
   rm -rf results
 elif [ "$MODE" = "execution" ]; then
   rm -rf results/execution
 elif [ "$MODE" = "assertions" ]; then
   rm -rf results/assertions
+elif [ "$MODE" = "snapshots" ]; then
+  rm -rf results/snapshots
 elif [ "$MODE" = "nesting" ]; then
   rm -rf results/nesting
 elif [ "$MODE" = "no-isolation" ]; then
@@ -37,6 +46,9 @@ fi
 mkdir -p results/assertions/success
 mkdir -p results/assertions/failure
 mkdir -p results/assertions/balanced
+mkdir -p results/snapshots/success
+mkdir -p results/snapshots/failure
+mkdir -p results/snapshots/balanced
 mkdir -p results/execution/success
 mkdir -p results/execution/balanced
 mkdir -p results/execution/failure
@@ -130,6 +142,31 @@ assertion() {
   echo ""
   echo "\`\`\`"
   hyperfine -i --warmup 3 --runs 10 --export-json "results/assertions/${dir}/${name}.json" \
+    --command-name "$name" "$cmd_src" \
+    --command-name "🐷 Poku ($SHORT_SHA)" "$cmd_poku" 2>/dev/null
+  echo "\`\`\`"
+  echo ""
+  grid "$cmd_src" "$cmd_poku"
+}
+
+snapshot() {
+  local name=$1
+  local bin=$2
+  local bin_update=$3
+  local dir=$4
+  local file=$5
+  local poku_bin=${6:-$BIN_POKU}
+  local path_src="\"./test/snapshot/${dir}/${file}\""
+  local path_poku="\"./test/snapshot/${dir}/poku.spec.js\""
+  local cmd_src="$bin $path_src"
+  local cmd_poku="$poku_bin $path_poku"
+
+  echo ""
+  li "${dir}"
+  echo ""
+  echo "\`\`\`"
+  hyperfine -i --warmup 3 --runs 10 --export-json "results/snapshots/${dir}/${name}.json" \
+    --setup "$bin_update $path_src && $BIN_POKU_UPDATE $path_poku" \
     --command-name "$name" "$cmd_src" \
     --command-name "🐷 Poku ($SHORT_SHA)" "$cmd_poku" 2>/dev/null
   echo "\`\`\`"
@@ -268,6 +305,45 @@ h4 "🦕 [Deno (built-in)](https://github.com/denoland/deno)"
 assertion "deno" "$BIN_DENO" "success" "deno.test.js" "$BIN_POKU_DENO"
 assertion "deno" "$BIN_DENO" "failure" "deno.test.js" "$BIN_POKU_DENO"
 assertion "deno" "$BIN_DENO" "balanced" "deno.test.js" "$BIN_POKU_DENO"
+
+fi
+
+if [ "$MODE" = "all" ] || [ "$MODE" = "snapshots" ]; then
+
+echo "### 📸 Snapshot"
+echo ""
+echo "Focuses solely in snapshots, using each runner's own snapshot API with 1 test file per runner per scenario (no file discovery involved)."
+echo ""
+echo "- **success:** 400 iterations × 3 value types (string, array, object), all passing."
+echo "- **failure:** a suite of 600 tests, 200 per value type, all failing."
+echo "- **balanced:** a suite of 600 tests where 300 tests will fail and 300 tests will pass."
+echo ""
+echo "> **Note:** the stored snapshots are written before the measurement. As in **Assertion**, results include the runner's startup and harness overhead in addition to snapshot execution cost."
+
+h4 "🃏 [Jest](https://github.com/jestjs/jest)"
+snapshot "jest" "$BIN_JEST" "$BIN_JEST_UPDATE" "success" "jest.spec.js"
+snapshot "jest" "$BIN_JEST" "$BIN_JEST_UPDATE" "failure" "jest.spec.js"
+snapshot "jest" "$BIN_JEST" "$BIN_JEST_UPDATE" "balanced" "jest.spec.js"
+
+h4 "⚡️ [Vitest](https://github.com/vitest-dev/vitest)"
+snapshot "vitest" "$BIN_VITEST" "$BIN_VITEST_UPDATE" "success" "vitest.spec.js"
+snapshot "vitest" "$BIN_VITEST" "$BIN_VITEST_UPDATE" "failure" "vitest.spec.js"
+snapshot "vitest" "$BIN_VITEST" "$BIN_VITEST_UPDATE" "balanced" "vitest.spec.js"
+
+h4 "🐢 [Node.js (built-in)](https://github.com/nodejs/node)"
+snapshot "node" "$BIN_NODE" "$BIN_NODE_UPDATE" "success" "node.spec.js"
+snapshot "node" "$BIN_NODE" "$BIN_NODE_UPDATE" "failure" "node.spec.js"
+snapshot "node" "$BIN_NODE" "$BIN_NODE_UPDATE" "balanced" "node.spec.js"
+
+h4 "🍞 [Bun (built-in)](https://github.com/oven-sh/bun)"
+snapshot "bun" "$BIN_BUN" "$BIN_BUN_UPDATE" "success" "bun.spec.js" "$BIN_POKU_BUN"
+snapshot "bun" "$BIN_BUN" "$BIN_BUN_UPDATE" "failure" "bun.spec.js" "$BIN_POKU_BUN"
+snapshot "bun" "$BIN_BUN" "$BIN_BUN_UPDATE" "balanced" "bun.spec.js" "$BIN_POKU_BUN"
+
+h4 "🦕 [Deno (built-in)](https://github.com/denoland/deno)"
+snapshot "deno" "$BIN_DENO" "$BIN_DENO_UPDATE" "success" "deno.test.js" "$BIN_POKU_DENO"
+snapshot "deno" "$BIN_DENO" "$BIN_DENO_UPDATE" "failure" "deno.test.js" "$BIN_POKU_DENO"
+snapshot "deno" "$BIN_DENO" "$BIN_DENO_UPDATE" "balanced" "deno.test.js" "$BIN_POKU_DENO"
 
 fi
 

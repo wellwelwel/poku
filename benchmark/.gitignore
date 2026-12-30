@@ -2,3 +2,5 @@ node_modules
 results
 output.md
 deno.lock
+__snapshots__
+*.snapshot
