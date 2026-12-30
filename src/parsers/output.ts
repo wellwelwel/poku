@@ -1,5 +1,5 @@
 import { results } from '../configs/results.js';
-import { serializerRegistry } from '../configs/serializers.js';
+import { findSerializer, serializerRegistry } from '../configs/serializers.js';
 import { format } from '../services/format.js';
 
 const INDENTS = Array.from({ length: 16 }, (_, depth) => '  '.repeat(depth));
@@ -65,9 +65,9 @@ const serializeObject = (
   if (seen.has(value)) return '[Circular]';
 
   if (serializerRegistry.size > 0) {
-    for (const serializer of serializerRegistry.values()) {
-      if (!serializer.test(value)) continue;
+    const serializer = findSerializer(value);
 
+    if (serializer) {
       seen.add(value);
       try {
         return serializer.serialize(value, (child) =>

@@ -47,4 +47,8 @@ Register in each process that formats assertions. For process-isolated tests, lo
 
 Use the supplied `serializeValue` function to format nested values. It preserves indentation and circular-reference tracking, including references back to the object being formatted. Matcher and formatter exceptions propagate to the caller. Plugins should handle only values they understand and bound the size of their output.
 
+When `strictEqual` or `notStrictEqual` fails and either operand matches a serializer, Poku skips the native object diff. The reporter formats the original `actual` and `expected` values instead. This also applies to `strict.equal` and `strict.notEqual`, but not to deep comparisons or objects nested inside an unmatched operand.
+
+Keep matchers free of side effects. Poku can call them when it creates the assertion error and again when the reporter formats the values.
+
 The versioned registry is shared by ESM and CommonJS instances of the package. The public registration API is the supported contract; plugins should not read its global storage directly.
