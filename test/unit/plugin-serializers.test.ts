@@ -9,8 +9,8 @@ class Box {
   constructor(readonly value: unknown) {}
 }
 
-await describe('Plugin serializers', async () => {
-  await it('shares registrations and disposal between CommonJS and ESM consumers', () => {
+describe('Plugin serializers', () => {
+  it('shares registrations and disposal between CommonJS and ESM consumers', () => {
     const require = createRequire(import.meta.url);
     const plugins = require('../../lib/modules/plugins.cjs');
     const dispose = plugins.registerSerializer({
@@ -25,7 +25,7 @@ await describe('Plugin serializers', async () => {
     }
     nodeAssert.doesNotMatch(serialize(new Box(42)), /CommonJS serializer/);
   });
-  await it('does not probe DOM-shaped getters without a registered serializer', () => {
+  it('does not probe DOM-shaped getters without a registered serializer', () => {
     let reads = 0;
     const value = Object.defineProperties(
       { content: 42 },
@@ -52,7 +52,7 @@ await describe('Plugin serializers', async () => {
     );
   });
 
-  await it('uses opt-in serializers for nested values and restores the default after disposal', () => {
+  it('uses opt-in serializers for nested values and restores the default after disposal', () => {
     const dispose = registerSerializer({
       name: 'test.box',
       test: (value) => value instanceof Box,
@@ -69,7 +69,7 @@ await describe('Plugin serializers', async () => {
     nodeAssert.doesNotMatch(serialize(new Box(42)), /Box\(42\)/);
   });
 
-  await it('preserves circular-reference tracking and releases it after formatter errors', () => {
+  it('preserves circular-reference tracking and releases it after formatter errors', () => {
     let shouldThrow = true;
     const dispose = registerSerializer({
       name: 'test.circular',
@@ -91,7 +91,7 @@ await describe('Plugin serializers', async () => {
     }
   });
 
-  await it('keeps registration order and protects replacements from stale disposers', () => {
+  it('keeps registration order and protects replacements from stale disposers', () => {
     const first = registerSerializer({
       name: 'test.first',
       test: () => true,
@@ -119,7 +119,7 @@ await describe('Plugin serializers', async () => {
     }
   });
 
-  await it('rejects invalid registration before changing the registry', () => {
+  it('rejects invalid registration before changing the registry', () => {
     nodeAssert.throws(
       () =>
         registerSerializer({ name: '', test: () => true, serialize: () => '' }),
@@ -173,7 +173,7 @@ await describe('Plugin serializers', async () => {
     }
   });
 
-  await it('does not invoke matchers for primitives and propagates matcher errors', () => {
+  it('does not invoke matchers for primitives and propagates matcher errors', () => {
     let calls = 0;
     const dispose = registerSerializer({
       name: 'test.matcher',

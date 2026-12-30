@@ -6,8 +6,8 @@ import { it } from '../../src/modules/helpers/it.js';
 
 process.exitCode ??= 0;
 
-await describe('Assertion error compatibility', async () => {
-  await it('preserves generated comparison messages and reporter labels', () => {
+describe('Assertion error compatibility', () => {
+  it('preserves generated comparison messages and reporter labels', () => {
     let expectedError!: AssertionError;
     try {
       nodeAssert.strictEqual(1, 2);
