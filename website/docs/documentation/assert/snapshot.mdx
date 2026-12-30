@@ -57,20 +57,18 @@ The first run passes and writes the value beside the test file:
 ```js
 // Poku Snapshot v1, https://poku.io/docs/documentation/assert/snapshot
 
-exports[`users list`] = `
-[
+exports[`users list`] = `[
   {
     "id": 1,
     "name": "Alice",
-    "role": "admin",
+    "role": "admin"
   },
   {
     "id": 2,
     "name": "Bob",
-    "role": "user",
-  },
-]
-`;
+    "role": "user"
+  }
+]`;
 ```
 
 **Commit this file with the test.** From then on, the test fails when the value changes, and shows both values:
@@ -126,7 +124,9 @@ for (const language of ['en', 'pt']) {
 
 ## Choosing Values
 
-Values are stored and compared as text, so what doesn't show in the `.snap` file isn't tested.
+A value is stored as the text that any assertion prints for it when it fails. Only this text is compared, so what doesn't show in the `.snap` file isn't tested.
+
+A text of several lines, such as HTML or the output of a command, keeps its lines, unless it's inside an object. What can't be seen in it, such as a color, shows as an escape.
 
 ### Values that change on each run
 
@@ -154,7 +154,7 @@ The same `.snap` file serves **Node.js**, **Bun**, and **Deno**, so also avoid w
 ### Values that print empty
 
 :::caution
-`Headers`, `URLSearchParams`, `FormData`, `Request`, `Response`, `Blob`, and a `Promise` without `await` don't show what they hold. They are stored as `Headers {}`, for example, and the snapshot passes no matter what is inside.
+`Headers`, `FormData`, `Request`, `Response`, `Blob`, `ArrayBuffer`, and a `Promise` without `await` don't show what they hold, so the snapshot passes no matter what is inside.
 :::
 
 Take the snapshot of their content instead:
@@ -162,18 +162,22 @@ Take the snapshot of their content instead:
 ```ts
 import { assert, test } from 'poku';
 
-test(() => {
-  const headers = new Headers({ 'content-type': 'application/json' });
-  const query = new URLSearchParams({ page: '1', sort: 'name' });
+const request = () =>
+  new Response('{ "id": 1 }', {
+    headers: { 'content-type': 'application/json' },
+  });
 
-  assert.snapshot(Object.fromEntries(headers), 'response headers');
-  assert.snapshot(query.toString(), 'query string');
+await test(async () => {
+  const response = request();
+
+  assert.snapshot(Object.fromEntries(response.headers), 'response headers');
+  assert.snapshot(await response.json(), 'response body');
 });
 ```
 
 ### Custom classes
 
-An instance is stored with the name of its class and its own properties, or with what its `toJSON()` returns. Its private fields (`#`) and the getters of the class don't show, and neither do its symbol keys when the class extends one of the runtime, such as `EventEmitter`.
+An instance is stored with the name of its class and its own properties, or with what its `toJSON()` returns. Its private fields (`#`) and the getters of the class don't show.
 
 To choose the text yourself, use [`registerSerializer`](/docs/documentation/plugins/serializers) in the test file or in a file that it imports:
 
@@ -205,11 +209,9 @@ test('sums the cart', () => {
 ```
 
 ```js
-exports[`cart total`] = `
-{
-  "total": Money($19.90),
-}
-`;
+exports[`cart total`] = `{
+  "total": Money($19.90)
+}`;
 ```
 
 ---
@@ -262,15 +264,6 @@ The assertions fail, showing the line of the conflict, and the file isn't change
 
 ---
 
-## Migrating from Jest and Vitest
+## Migrating
 
-**Poku** reads the `.snap` files of **Jest** 29+ and **Vitest** 1+, in their default format and from the same `__snapshots__` directory. To keep the stored values, use the current keys as the names:
-
-```diff
-- expect(listUsers()).toMatchSnapshot();
-+ assert.snapshot(listUsers(), 'Users lists every user 1');
-```
-
-- In **Vitest**, the same key is `Users > lists every user 1`.
-- React elements, DOM nodes, and other values that these runners print through plugins need [`registerSerializer`](/docs/documentation/plugins/serializers).
-- There is no equivalent for inline snapshots (`toMatchInlineSnapshot`) and property matchers (`toMatchSnapshot({ id: expect.any(Number) })`).
+To bring snapshots from **Jest**, **Vitest**, **Bun**, **Node.js**, **Deno**, or **Mocha**, see [Migrating Snapshots](/docs/documentation/assert/migrating-snapshots).

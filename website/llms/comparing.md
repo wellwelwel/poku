@@ -30,7 +30,7 @@ While Jest supports CJS with experimental ESM and is focused on Node.js, Poku su
 
 ### Features and setup
 
-Both ship snapshots in the core, although Poku requires a unique name for each one and has no inline snapshots or property matchers. While Jest also ships mocking, spies, and coverage out of the box, Poku keeps these out of the core, with mocks and spies from third-party tools and coverage from an official plugin. While Jest expects a configuration file for most setups, Poku needs none for the common case.
+Both ship snapshots in the core, although Poku stores them in its own format, requires a unique name for each one, and has no inline snapshots or property matchers. While Jest also ships mocking, spies, and coverage out of the box, Poku keeps these out of the core, with mocks and spies from third-party tools and coverage from an official plugin. While Jest expects a configuration file for most setups, Poku needs none for the common case.
 
 ### When to choose
 
