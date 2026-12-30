@@ -9,3 +9,10 @@ export const serializerRegistry = globals[registryKey] as Map<
   string,
   ValueSerializer
 >;
+
+export const findSerializer = (value: unknown) => {
+  if (typeof value !== 'object' || value === null) return;
+
+  for (const serializer of serializerRegistry.values())
+    if (serializer.test(value)) return serializer;
+};
