@@ -9,8 +9,36 @@ import type {
   AssertValue,
   AsyncBlock,
 } from '../@types/assert.js';
+import { AssertionError } from 'node:assert';
+import { findSerializer, serializerRegistry } from '../configs/serializers.js';
 import { processAssert, processAsyncAssert } from '../services/assert.js';
 import { snapshot } from '../services/snapshot-loader.js';
+
+const checkSerializedIdentity = (
+  actual: unknown,
+  expected: unknown,
+  operator: 'strictEqual' | 'notStrictEqual'
+) => {
+  if (!serializerRegistry.size) return;
+  if (
+    !findSerializer(actual) &&
+    (actual === expected || !findSerializer(expected))
+  )
+    return;
+
+  const error = new AssertionError({
+    message:
+      operator === 'strictEqual'
+        ? 'Expected values to be strictly equal'
+        : 'Expected values to be strictly unequal',
+    actual,
+    expected,
+    stackStartFn: checkSerializedIdentity,
+  });
+  error.operator = operator;
+  error.generatedMessage = true;
+  throw error;
+};
 
 const isPredicate = (
   value: unknown
@@ -37,7 +65,14 @@ export const createAssert = (nodeAssert: typeof assert) => {
     processAssert(() => nodeAssert.deepEqual(actual, expected), { message });
 
   const strictEqual: AssertEqual = (actual, expected, message) =>
-    processAssert(() => nodeAssert.strictEqual(actual, expected), { message });
+    processAssert(
+      () => {
+        if (Object.is(actual, expected)) return;
+        checkSerializedIdentity(actual, expected, 'strictEqual');
+        nodeAssert.strictEqual(actual, expected);
+      },
+      { message }
+    );
 
   const deepStrictEqual: AssertEqual = (actual, expected, message) =>
     processAssert(() => nodeAssert.deepStrictEqual(actual, expected), {
@@ -53,9 +88,14 @@ export const createAssert = (nodeAssert: typeof assert) => {
     processAssert(() => nodeAssert.notDeepEqual(actual, expected), { message });
 
   const notStrictEqual: AssertEqual = (actual, expected, message) =>
-    processAssert(() => nodeAssert.notStrictEqual(actual, expected), {
-      message,
-    });
+    processAssert(
+      () => {
+        if (!Object.is(actual, expected)) return;
+        checkSerializedIdentity(actual, expected, 'notStrictEqual');
+        nodeAssert.notStrictEqual(actual, expected);
+      },
+      { message }
+    );
 
   const notDeepStrictEqual: AssertEqual = (actual, expected, message) =>
     processAssert(() => nodeAssert.notDeepStrictEqual(actual, expected), {
@@ -193,7 +233,7 @@ export const createAssert = (nodeAssert: typeof assert) => {
     ((value, message?) => ok(value, message)) satisfies AssertValue,
     {
       ok,
-      equal,
+      equal: nodeAssert.equal === nodeAssert.strictEqual ? strictEqual : equal,
       deepEqual,
       strictEqual,
       deepStrictEqual,
@@ -201,7 +241,10 @@ export const createAssert = (nodeAssert: typeof assert) => {
       doesNotReject,
       throws,
       doesNotThrow,
-      notEqual,
+      notEqual:
+        nodeAssert.notEqual === nodeAssert.notStrictEqual
+          ? notStrictEqual
+          : notEqual,
       notDeepEqual,
       notStrictEqual,
       notDeepStrictEqual,
