@@ -55,6 +55,46 @@ await describe('A snapshot file', async () => {
       assert.doesNotMatch(stripAnsi(stdout), /(PASS|FAIL) ›/, 'No file ran');
     });
 
+  for (const { situation, files, copies } of [
+    {
+      situation: 'copies the list of files only when it is there',
+      files: [testFile, snapshotFile],
+      copies: 1,
+    },
+    {
+      situation: 'leaves the list of files alone when it is not there',
+      files: [testFile],
+      copies: 0,
+    },
+  ])
+    await it(situation, async () => {
+      await project.write(
+        `run.${ext}`,
+        `import { poku } from '../../../../src/modules/index.js';
+
+        let copies = 0;
+
+        class Files extends Array {
+          static get [Symbol.species]() {
+            copies++;
+
+            return Array;
+          }
+        }
+
+        const discoverFiles = () => Files.from(${JSON.stringify(files)});
+
+        await poku('.', { noExit: true, debug: true, plugins: [{ discoverFiles }] });
+
+        console.log('copies:', copies);`
+      );
+
+      const { output } = await project.runDirectly('run');
+
+      assert.strictEqual(output.match(/✔ total/g)?.length, 1, 'One file ran');
+      assert.match(output, new RegExp(`copies: ${copies}\\n`));
+    });
+
   await it('is not a test while it is being written', async () => {
     const stopped = await createSnapshotProject('discovery-stopped');
 

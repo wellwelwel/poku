@@ -102,9 +102,10 @@ const run = async (
           paths.map((dir) => listFiles(join(cwd, dir), GLOBAL.configs))
         )
       ).flat(1);
-  const testFiles = foundFiles.filter(
-    (file) => !file.endsWith(SNAPSHOT_EXTENSION)
-  );
+  const isSnapshot = (file: string) => file.endsWith(SNAPSHOT_EXTENSION);
+  const testFiles = foundFiles.some(isSnapshot)
+    ? foundFiles.filter((file) => !isSnapshot(file))
+    : foundFiles;
 
   if (pluginContext) runReporter = outsideCaptures(() => GLOBAL.reporter);
 
