@@ -14,6 +14,15 @@ Plugins can customize assertion output for objects through `registerSerializer` 
 <History
   records={[
     {
+      version: '4.7.0',
+      changes: [
+        <>
+          Throw a <code>TypeError</code> when <code>serialize</code> returns
+          something other than a string.
+        </>,
+      ],
+    },
+    {
       version: '4.6.0',
       changes: ['Introduce value serializers for plugins.'],
     },
@@ -45,6 +54,6 @@ Registering an existing name replaces its implementation without changing its po
 
 Register in each process that formats assertions. For process-isolated tests, load the registration from the plugin's child setup module. Dispose when that environment is torn down. A registration in the parent process is not inherited by child processes.
 
-Use the supplied `serializeValue` function to format nested values. It preserves indentation and circular-reference tracking, including references back to the object being formatted. Matcher and formatter exceptions propagate to the caller. Plugins should handle only values they understand and bound the size of their output.
+Use the supplied `serializeValue` function to format nested values. It preserves indentation and circular-reference tracking, including references back to the object being formatted. `serialize` must return a string, and any other result throws a `TypeError`. Matcher and formatter exceptions propagate to the caller. Plugins should handle only values they understand and bound the size of their output.
 
 The versioned registry is shared by ESM and CommonJS instances of the package. The public registration API is the supported contract; plugins should not read its global storage directly.
