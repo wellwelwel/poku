@@ -10,6 +10,7 @@ import type {
   AsyncBlock,
 } from '../@types/assert.js';
 import { processAssert, processAsyncAssert } from '../services/assert.js';
+import { snapshot } from '../services/snapshot-loader.js';
 
 const isPredicate = (
   value: unknown
@@ -208,6 +209,7 @@ export const createAssert = (nodeAssert: typeof assert) => {
       ifError,
       fail,
       rejects,
+      snapshot,
     }
   );
 };

@@ -9,7 +9,7 @@ import { History } from '@site/src/components/History';
 
 > registerSerializer(serializer): () => void
 
-Plugins can customize assertion output for objects through `registerSerializer` from `poku/plugins`. The registry is empty by default. Core does not recognize DOM nodes or inspect DOM-specific properties.
+Plugins can customize assertion output for objects through `registerSerializer` from `poku/plugins`. The registry is empty by default. Core does not recognize DOM nodes or inspect DOM-specific properties. [`assert.snapshot`](/docs/documentation/assert/snapshot) stores the output of the same serializers, so changing it changes the snapshots.
 
 <History
   records={[

@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, relative } from 'node:path';
 import { listFiles } from '../modules/helpers/list-files.js';
+import { listTestFiles } from './list-test-files.js';
 
 const regex = {
   extFilter: /\.(js|cjs|mjs|ts|cts|mts)$/,
@@ -72,7 +73,7 @@ const collectTestFiles = async (
     const testPath = testPaths[index];
 
     if (stat.isDirectory())
-      return listFiles(testPath, {
+      return listTestFiles(testPath, {
         filter: testFilter,
         exclude,
       });

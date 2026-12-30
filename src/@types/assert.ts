@@ -19,6 +19,8 @@ export type AssertEqual = (
   message?: AssertionMessage
 ) => void;
 
+export type AssertSnapshot = (value: unknown, name: string) => void;
+
 export type AssertMatch = (
   value: string,
   regExp: RegExp,

@@ -2,7 +2,7 @@
 
 > A transparent comparison of Poku against Jest, Vitest, Mocha, AVA, and Supertest, including where each one is the better fit.
 
-Poku is a zero-dependency, cross-platform test runner that runs the same suite on Node.js, Bun, and Deno and executes TypeScript without a separate compile step. It is feature-rich and modular at its core, so robust capabilities that do not need to live in the core stay out by default. It is not all-in-one by design, so mocks, spies, and stubs come from third-party tools and snapshots are coming. An official plugin system adds extras such as coverage and React testing, so you can assemble your own all-in-one or use only what you need.
+Poku is a zero-dependency, cross-platform test runner that runs the same suite on Node.js, Bun, and Deno and executes TypeScript without a separate compile step. It is feature-rich and modular at its core, so robust capabilities that do not need to live in the core stay out by default. It is not all-in-one by design: assertions and snapshots ship in the core, while mocks, spies, and stubs come from third-party tools. An official plugin system adds extras such as coverage and React testing, so you can assemble your own all-in-one or use only what you need.
 
 Cross-runtime support is only one of Poku's benefits. Its zero-dependency footprint at about 198KB, zero-config setup, performance, and plain-JavaScript model apply even if Node.js is your only target, and running the same suite on Bun and Deno is an added benefit on top.
 
@@ -30,11 +30,11 @@ While Jest supports CJS with experimental ESM and is focused on Node.js, Poku su
 
 ### Features and setup
 
-While Jest ships mocking, spies, snapshots, and coverage out of the box, Poku keeps these out of the core, with mocks and spies from third-party tools, coverage from an official plugin, and snapshots coming. While Jest expects a configuration file for most setups, Poku needs none for the common case.
+Both ship snapshots in the core, although Poku requires a unique name for each one and has no inline snapshots or property matchers. While Jest also ships mocking, spies, and coverage out of the box, Poku keeps these out of the core, with mocks and spies from third-party tools and coverage from an official plugin. While Jest expects a configuration file for most setups, Poku needs none for the common case.
 
 ### When to choose
 
-Choose Jest for a mature, all-in-one toolkit with a deep ecosystem and built-in mocking and snapshots. Choose Poku for a lightweight, fast, zero-config suite, even on Node.js alone, when you are comfortable picking your own mocking tools.
+Choose Jest for a mature, all-in-one toolkit with a deep ecosystem and built-in mocking. Choose Poku for a lightweight, fast, zero-config suite, even on Node.js alone, when you are comfortable picking your own mocking tools.
 
 ---
 
@@ -114,11 +114,11 @@ While AVA supports both CJS and ESM on Node.js, it does not officially support B
 
 ### Features and setup
 
-While AVA includes built-in snapshots, Poku's are coming. Both ship built-in assertions and leave mocking and spies to third-party tools. While AVA requires configuration for most non-trivial setups, Poku needs none for the common case.
+Both ship built-in assertions and snapshots and leave mocking and spies to third-party tools. While AVA requires configuration for most non-trivial setups, Poku needs none for the common case.
 
 ### When to choose
 
-Choose AVA when you want built-in snapshots paired with per-file process isolation, a combination Poku does not offer yet since its snapshots are coming, on a Node.js project. Choose Poku for a lightweight, zero-dependency suite with native CJS and ESM and no configuration, even when Node.js is all you target.
+Choose AVA when you want tests that run concurrently by default and snapshots named after the test titles, on a Node.js project. Choose Poku for a lightweight, zero-dependency suite with native CJS and ESM and no configuration, even when Node.js is all you target.
 
 ---
 
@@ -148,4 +148,4 @@ Choose Supertest for fast in-process HTTP assertions that skip the real network,
 
 ## Summary
 
-There is no universal best runner. While Jest is a strong all-in-one choice with a deep ecosystem, Vitest shines inside the Vite world, Mocha offers long-standing stability with a familiar API, and AVA pairs built-in snapshots with per-file process isolation, Poku is feature-rich and modular rather than all-in-one. Most of what sets it apart holds even if Node.js is your only target, from its zero-dependency footprint and zero-config setup to its performance, plain-JavaScript model, and per-file process isolation. Running natively on Bun and Deno is an added benefit, not the reason to choose it. Supertest is a different kind of tool, an HTTP assertion library that runs inside a runner, and Poku reaches the same server-testing goal through its built-in `startService` and `startScript` helpers.
+There is no universal best runner. While Jest is a strong all-in-one choice with a deep ecosystem, Vitest shines inside the Vite world, Mocha offers long-standing stability with a familiar API, and AVA runs the tests of each file concurrently by default, Poku is feature-rich and modular rather than all-in-one. Most of what sets it apart holds even if Node.js is your only target, from its zero-dependency footprint and zero-config setup to its performance, plain-JavaScript model, and per-file process isolation. Running natively on Bun and Deno is an added benefit, not the reason to choose it. Supertest is a different kind of tool, an HTTP assertion library that runs inside a runner, and Poku reaches the same server-testing goal through its built-in `startService` and `startScript` helpers.

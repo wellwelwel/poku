@@ -1,0 +1,65 @@
+---
+sidebar_position: 9.1
+tags: [snapshot, snapshots, update-snapshot, updateSnapshot]
+---
+
+import { History } from '@site/src/components/History';
+
+# `updateSnapshot`
+
+Replaces the stored values that are different from the current ones and writes the new ones, for tests that use [`assert.snapshot`](/docs/documentation/assert/snapshot).
+
+<History
+  records={[
+    {
+      version: '4.7.0',
+      changes: [
+        <>
+          Add <code>--updateSnapshot</code> flag.
+        </>,
+      ],
+    },
+  ]}
+/>
+
+## CLI
+
+```bash
+npx poku --updateSnapshot ./test
+```
+
+- Short flag: `-u`.
+
+Without the **CLI**, use the long flag, either in a script that calls [`poku()`](/docs/documentation/poku/programmatic-api) or in a test file that you run directly:
+
+```bash
+node run.test.js --updateSnapshot
+```
+
+```bash
+node test/users.test.js --updateSnapshot
+```
+
+Each test file says how many snapshots it wrote and updated, and lists the ones it didn't use, which are kept:
+
+```txt
+ℹ Snapshots: 1 written, 2 updated › test/__snapshots__/users.test.ts.snap
+ℹ Snapshots not used in this run, kept › test/__snapshots__/users.test.ts.snap
+  old users list
+```
+
+The list doesn't appear when only part of the tests runs (`--testNamePattern`, `--testSkipPattern`, or `--only`), when something in the test file fails, or when it no longer takes any snapshot. In this last case, delete its `.snap` file by hand.
+
+:::note
+These messages are shown by the `poku` and `classic` [reporters](/docs/documentation/poku/options/reporter).
+:::
+
+<hr />
+
+:::caution
+The flag accepts any value, including in CI. Update only the tests you changed and review the `.snap` files before committing them.
+:::
+
+:::info
+There is no such option in the config file or in the `poku` method, because once left there, it would accept every difference from then on.
+:::

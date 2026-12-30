@@ -3,7 +3,7 @@ import type { InProcessFile } from '../../@types/in-process-file.js';
 import type { PokuPlugin } from '../../@types/plugin.js';
 import type { Configs, PluginContext, Poku } from '../../@types/poku.js';
 import { join } from 'node:path';
-import { env, hrtime, stdout } from 'node:process';
+import { argv, env, hrtime, stdout } from 'node:process';
 import { outsideCaptures } from '../../configs/assertion-capture.js';
 import {
   isLeftBehind,
@@ -17,6 +17,7 @@ import {
 } from '../../configs/poku.js';
 import { results } from '../../configs/results.js';
 import { failCurrentRetry } from '../../configs/retry.js';
+import { SNAPSHOT_EXTENSION } from '../../configs/snapshot-extension.js';
 import { hrtimeToMs } from '../../parsers/time.js';
 import { runTests } from '../../services/run-tests.js';
 import { runTotals } from '../../services/run-totals.js';
@@ -49,6 +50,7 @@ const run = async (
 
   if (typeof GLOBAL.configs.reporter === 'string')
     env.POKU_REPORTER = GLOBAL.configs.reporter;
+  if (argv.includes('--updateSnapshot')) env.POKU_UPDATE_SNAPSHOT = 'true';
 
   timespan.started = new Date();
 
@@ -93,13 +95,16 @@ const run = async (
     }
   }
 
-  const testFiles = fileDiscoverer
+  const foundFiles = fileDiscoverer
     ? await fileDiscoverer(paths, pluginContext!)
     : (
         await Promise.all(
           paths.map((dir) => listFiles(join(cwd, dir), GLOBAL.configs))
         )
       ).flat(1);
+  const testFiles = foundFiles.filter(
+    (file) => !file.endsWith(SNAPSHOT_EXTENSION)
+  );
 
   if (pluginContext) runReporter = outsideCaptures(() => GLOBAL.reporter);
 

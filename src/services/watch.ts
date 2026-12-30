@@ -3,7 +3,7 @@ import type { WatchCallback } from '../@types/watch.js';
 import { watch as nodeWatch } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { listFiles } from '../modules/helpers/list-files.js';
+import { listTestFiles } from './list-test-files.js';
 
 export class Watcher {
   private rootDir: string;
@@ -54,7 +54,7 @@ export class Watcher {
       if (filename) {
         const fullPath = join(dir, filename);
 
-        this.files = await listFiles(this.rootDir);
+        this.files = await listTestFiles(this.rootDir);
         this.syncFileWatchers(this.files);
 
         try {
@@ -80,7 +80,7 @@ export class Watcher {
     const stats = await stat(this.rootDir);
 
     if (stats.isDirectory()) {
-      this.files = await listFiles(this.rootDir);
+      this.files = await listTestFiles(this.rootDir);
 
       this.syncFileWatchers(this.files);
       await this.watchDirectory(this.rootDir);

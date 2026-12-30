@@ -72,7 +72,21 @@ await describe('Users table', async () => {
 });
 ```
 
-`assert` and `strict` keep the familiar Node.js assert API. Every method accepts an optional message as its last argument, and Poku prints that message on both success and failure, so write it as a human-readable description of the assertion. Group assertions with `describe` and label each case with `it` or `test`, where titles are optional. Synchronous tests need no `await`. For asynchronous tests, `await` the `it` or `test` call to run sequentially, or omit `await` to run in parallel. In CommonJS files, where top-level `await` is not available, wrap the groups in an asynchronous `describe` that you do not await. You can nest `describe` inside `describe`, but avoid nesting `it` or `test`. Never open or close a service, process, or resource in the same scope as an assertion that may fail, because if it throws the cleanup never runs and the process hangs. Open and close it in an outer `describe` scope instead.
+`assert` and `strict` keep the familiar Node.js assert API. Every method of that API accepts an optional message as its last argument, and Poku prints that message on both success and failure, so write it as a human-readable description of the assertion. Group assertions with `describe` and label each case with `it` or `test`, where titles are optional. Synchronous tests need no `await`. For asynchronous tests, `await` the `it` or `test` call to run sequentially, or omit `await` to run in parallel. In CommonJS files, where top-level `await` is not available, wrap the groups in an asynchronous `describe` that you do not await. You can nest `describe` inside `describe`, but avoid nesting `it` or `test`. Never open or close a service, process, or resource in the same scope as an assertion that may fail, because if it throws the cleanup never runs and the process hangs. Open and close it in an outer `describe` scope instead.
+
+A snapshot stores a value the first time the test runs and compares it from then on:
+
+```js
+import { assert, test } from 'poku';
+
+const listUsers = () => [{ id: 1, name: 'Alice' }];
+
+test('lists the users', () => {
+  assert.snapshot(listUsers(), 'users list');
+});
+```
+
+The second argument of `assert.snapshot` is not an optional message but a required name, unique in the test file, because Poku does not build it from the test title. The value is stored in `__snapshots__/<test file>.snap`, beside the test file, which should be committed. A different value fails until you run `npx poku --updateSnapshot` (`-u`). In CI, a snapshot that is not in the file fails instead of being written. On Deno, writing it needs `--denoAllow='read,write,env,run,net'`.
 
 ## Run
 
@@ -95,6 +109,7 @@ Run `poku -h` for the full list of CLI options.
 
 - [Getting Started](https://poku.io/docs): Installation, quickstart, and the recommended learning path.
 - [assert](https://poku.io/docs/documentation/assert): The assert API that mirrors Node.js assert and prints messages on success and failure.
+- [assert.snapshot](https://poku.io/docs/documentation/assert/snapshot): Compare a value with the one stored in a file, under a required name.
 - [describe](https://poku.io/docs/documentation/helpers/describe): Group and title test suites, with support for nesting.
 - [it](https://poku.io/docs/documentation/helpers/it): Label individual test cases inside a describe block.
 - [test](https://poku.io/docs/documentation/helpers/test): Standalone test helper, an alternative to it for flat structures.
@@ -106,6 +121,7 @@ Run `poku -h` for the full list of CLI options.
 - [Include directories and files](https://poku.io/docs/documentation/poku/include-files): Pass directories or file paths as arguments and customize discovery with `--filter`.
 - [Reporters](https://poku.io/docs/documentation/poku/options/reporter): Choose an output style, `poku` (default), `compact`, `dot`, `focus`, or `classic`.
 - [testNamePattern](https://poku.io/docs/documentation/poku/options/testNamePattern): Run only tests whose title matches a pattern (`-t`).
+- [updateSnapshot](https://poku.io/docs/documentation/poku/options/updateSnapshot): Replace the stored snapshots with the current values (`-u`).
 - [debug](https://poku.io/docs/documentation/poku/options/debug): Show all output from test files, including suppressed logs (`-d`).
 
 ## Official Plugins
