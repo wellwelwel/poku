@@ -123,14 +123,6 @@ if (mode === 'all' || mode === 'assertions') {
   });
 }
 
-if (mode === 'all' || mode === 'snapshots') {
-  categories.push({
-    label: '📸 Snapshot',
-    resultsDir: 'snapshots',
-    runners: runnersWithoutThresholds,
-  });
-}
-
 if (mode === 'all' || mode === 'nesting') {
   categories.push({
     label: '🔗 Nesting',
