@@ -32,6 +32,80 @@ const formatTime = (mean, pokuMean) => {
   return plain(time);
 };
 
+const formatName = ({ icon, title }) => `${icon} ${title}`;
+
+const formatDuration = ({ mean, stddev }) =>
+  `${(mean * 1000).toFixed(1)} ms ± ${(stddev * 1000).toFixed(1)}`;
+
+const formatMemory = ({ mean }) => `${(mean / 1024 ** 2).toFixed(1)} MiB`;
+
+const formatDifference = (time, pokuTime) => {
+  const isFaster = pokuTime.mean < time.mean;
+  const ratio = isFaster
+    ? time.mean / pokuTime.mean
+    : pokuTime.mean / time.mean;
+  const rounded = ratio.toFixed(1);
+
+  if (rounded === '1.0') return 'similar';
+
+  return `${rounded}x ${isFaster ? 'faster' : 'slower'}`;
+};
+
+const formatComparison = ({ scenario, other, poku }) => {
+  const { time_wall_clock: time, memory_peak_resident: memory } = other.summary;
+  const { time_wall_clock: pokuTime, memory_peak_resident: pokuMemory } =
+    poku.summary;
+
+  return [
+    scenario,
+    formatDuration(time),
+    formatDuration(pokuTime),
+    formatDifference(time, pokuTime),
+    formatMemory(memory),
+    formatMemory(pokuMemory),
+  ].join(' | ');
+};
+
+const formatRunnerRows = ({ runner, comparisons }) => {
+  const { icon, title, repository } = runner;
+
+  return comparisons.map((comparison, index) => {
+    const name = index === 0 ? ` ${icon} [**${title}**](${repository})` : '';
+
+    return `|${name} | ${formatComparison(comparison)} |`;
+  });
+};
+
+const getCommands = ({ comparisons }) =>
+  comparisons.flatMap(({ scenario, other, poku }) =>
+    [other, poku].map(({ command }) =>
+      command.replace(`/${scenario}/`, '/<scenario>/')
+    )
+  );
+
+const getDetails = async ({ name, label }, runnerResults) => {
+  const description = await readFile(`./descriptions/${name}.md`, 'utf-8');
+
+  return [
+    `### ${label}`,
+    '',
+    description,
+    '| Runner | Scenario | Time | 🐷 Poku | 🐷 Poku is | Memory | 🐷 Poku |',
+    '| :--- | :--- | ---: | ---: | :--- | ---: | ---: |',
+    ...runnerResults.flatMap(formatRunnerRows),
+    '',
+    '<details>',
+    '<summary>See commands</summary>',
+    '',
+    '```sh',
+    ...new Set(runnerResults.flatMap(getCommands)),
+    '```',
+    '',
+    '</details>',
+    '',
+  ].join('\n');
+};
+
 const getCategoryData = async (resultsDir, runners) => {
   let pokuMeanSum = 0;
   let pokuSha = '';
@@ -42,6 +116,8 @@ const getCategoryData = async (resultsDir, runners) => {
   for (const runner of runners) {
     let otherMeanSum = 0;
     let ratioSum = 0;
+
+    const comparisons = [];
 
     for (const scenario of scenarios) {
       const raw = await readFile(
@@ -64,6 +140,7 @@ const getCategoryData = async (resultsDir, runners) => {
 
       otherMeanSum += otherMean;
       ratioSum += otherMean / pokuMean;
+      comparisons.push({ scenario, other, poku });
     }
 
     pokuCollected = true;
@@ -71,6 +148,7 @@ const getCategoryData = async (resultsDir, runners) => {
       runner,
       avgMean: otherMeanSum / scenarios.length,
       avgRatio: ratioSum / scenarios.length,
+      comparisons,
     });
   }
 
@@ -82,63 +160,75 @@ const getCategoryData = async (resultsDir, runners) => {
 };
 
 const runners = [
-  { name: 'jest', label: '🃏 Jest', expectedRatio: 3 },
-  { name: 'vitest', label: '⚡️ Vitest', expectedRatio: 3 },
-  { name: 'deno', label: '🦕 Deno' },
-  { name: 'node', label: '🐢 Node.js' },
-  { name: 'bun', label: '🍞 Bun' },
+  {
+    name: 'jest',
+    icon: '🃏',
+    title: 'Jest',
+    repository: 'https://github.com/jestjs/jest',
+    expectedRatio: 3,
+  },
+  {
+    name: 'vitest',
+    icon: '⚡️',
+    title: 'Vitest',
+    repository: 'https://github.com/vitest-dev/vitest',
+    expectedRatio: 3,
+  },
+  {
+    name: 'deno',
+    icon: '🦕',
+    title: 'Deno',
+    repository: 'https://github.com/denoland/deno',
+  },
+  {
+    name: 'node',
+    icon: '🐢',
+    title: 'Node.js',
+    repository: 'https://github.com/nodejs/node',
+  },
+  {
+    name: 'bun',
+    icon: '🍞',
+    title: 'Bun',
+    repository: 'https://github.com/oven-sh/bun',
+  },
 ];
 
-const runnersWithoutThresholds = [
-  { name: 'jest', label: '🃏 Jest' },
-  { name: 'vitest', label: '⚡️ Vitest' },
-  { name: 'deno', label: '🦕 Deno' },
-  { name: 'node', label: '🐢 Node.js' },
-  { name: 'bun', label: '🍞 Bun' },
-];
+const runnersWithoutThresholds = runners.map(
+  ({ expectedRatio, ...runner }) => runner
+);
 
-const categories = [];
-
-if (mode === 'all' || mode === 'execution') {
-  categories.push({
+const categories = [
+  {
     label: '🏃🏻‍♀️ Test Runner',
-    resultsDir: 'execution',
+    name: 'execution',
     runners,
-  });
-}
-
-if (mode === 'all' || mode === 'no-isolation') {
-  categories.push({
+  },
+  {
     label: '🧬 No Isolation',
-    resultsDir: 'no-isolation',
+    name: 'no-isolation',
     runners: runnersWithoutThresholds,
-  });
-}
-
-if (mode === 'all' || mode === 'assertions') {
-  categories.push({
+  },
+  {
     label: '🧪 Assertion',
-    resultsDir: 'assertions',
+    name: 'assertions',
     runners: runnersWithoutThresholds,
-  });
-}
-
-if (mode === 'all' || mode === 'nesting') {
-  categories.push({
+  },
+  {
     label: '🔗 Nesting',
-    resultsDir: 'nesting',
+    name: 'nesting',
     runners: runnersWithoutThresholds,
-  });
-}
+  },
+].filter(({ name }) => mode === 'all' || mode === name);
 
-const details = await readFile('./output.md', 'utf-8');
+const details = [];
 const failures = [];
 let pokuSha = '';
 
 const rows = [];
 
 for (const cat of categories) {
-  const data = await getCategoryData(cat.resultsDir, cat.runners);
+  const data = await getCategoryData(cat.name, cat.runners);
   if (!pokuSha) pokuSha = data.pokuSha;
 
   const pokuCell = formatTime(data.pokuMean);
@@ -146,7 +236,7 @@ for (const cat of categories) {
     ({ runner, avgMean, avgRatio }) => {
       if (runner.expectedRatio && avgRatio < runner.expectedRatio) {
         failures.push(
-          `${runner.label} failed benchmark: ${avgRatio.toFixed(2)}x < ${runner.expectedRatio}x.`
+          `${formatName(runner)} failed benchmark: ${avgRatio.toFixed(2)}x < ${runner.expectedRatio}x.`
         );
       }
       return formatTime(avgMean, data.pokuMean);
@@ -154,11 +244,11 @@ for (const cat of categories) {
   );
 
   rows.push(`| **${cat.label}** | ${pokuCell} | ${runnerCells.join(' | ')} |`);
+  details.push(await getDetails(cat, data.runnerResults));
 }
 
-const header =
-  '| | 🐷 Poku | 🃏 Jest | ⚡️ Vitest | 🦕 Deno | 🐢 Node.js | 🍞 Bun |';
-const separator = '| :--- | :---: | :---: | :---: | :---: | :---: | :---: |';
+const header = `| | 🐷 Poku | ${runners.map(formatName).join(' | ')} |`;
+const separator = `| :--- | :---: | ${runners.map(() => ':---:').join(' | ')} |`;
 const table = [header, separator, ...rows].join('\n');
 
 const output = [
@@ -177,12 +267,12 @@ const output = [
   '',
   `- **OS:** ${platform()} ${arch()}  `,
   `- **CPU:** ${cpus()[0].model.trim()} (${cpus().length} cores)  `,
-  `- **RAM:** ${(totalmem() / 1024 ** 3).toFixed(2)} GB`,
+  `- **RAM:** ${(totalmem() / 1024 ** 3).toFixed(2)} GB  `,
+  '- **Memory:** the peak of the largest process in each run, not the sum of all its processes',
   '',
   '---',
   '',
-  details.trim(),
-  '',
+  ...details,
   '</details>',
   '',
 ].join('\n');
