@@ -333,7 +333,6 @@ test('Serializer (key order does not depend on the language of the machine)', ()
     '{\n  "URL": 4,\n  "_id": 3,\n  "a": 2,\n  "b": 1\n}',
     'string keys follow their code units'
   );
-
   assert.strictEqual(
     serialize({ [Symbol.for('a')]: 1, [Symbol.for('B')]: 2 }),
     '{\n  Symbol(B): 2,\n  Symbol(a): 1\n}',
@@ -343,6 +342,11 @@ test('Serializer (key order does not depend on the language of the machine)', ()
 
 test('Serializer (negative zero)', () => {
   class Samples extends Float32Array {}
+  const withOwnMembers = Object.defineProperties(new Float32Array([-0, 1.5]), {
+    [Symbol.toStringTag]: { value: 'Samples' },
+    [Symbol.iterator]: { value: () => [99].values() },
+    length: { value: 1 },
+  });
 
   assert.strictEqual(serialize(-0), '-0', 'number');
   assert.strictEqual(
@@ -356,15 +360,9 @@ test('Serializer (negative zero)', () => {
     'class that extends a typed array'
   );
   assert.strictEqual(
-    serialize(
-      Object.defineProperties(new Float32Array([-0, 1.5]), {
-        [Symbol.toStringTag]: { value: 'Samples' },
-        [Symbol.iterator]: { value: () => [99].values() },
-        length: { value: 1 },
-      })
-    ),
+    serialize(withOwnMembers),
     'Float32Array [\n  -0,\n  1.5\n]',
-    'typed array with a tag, an iterator, and a length of its own'
+    'typed array with a tag, an iterator, and a length of 1 of its own'
   );
 });
 
@@ -373,6 +371,46 @@ test('Serializer (invalid Date)', () => {
     serialize({ createdAt: new Date(Number.NaN) }),
     '{\n  "createdAt": Invalid Date\n}',
     'is printed instead of throwing'
+  );
+});
+
+test('Serializer (Date with members of its own)', () => {
+  class Timestamp extends Date {
+    toString() {
+      return this.toISOString();
+    }
+  }
+  const withOwnGetTime = Object.assign(new Date(0), { getTime: 42 });
+  const invalidWithOwnGetTime = Object.assign(new Date(Number.NaN), {
+    getTime: 42,
+  });
+  const withFailingToISOString = Object.create(Date.prototype, {
+    toISOString: {
+      value: () => {
+        throw new Error('not available');
+      },
+    },
+  });
+
+  assert.strictEqual(
+    serialize(withOwnGetTime),
+    '1970-01-01T00:00:00.000Z',
+    'prints what toISOString returns, whatever the other members are'
+  );
+  assert.strictEqual(
+    serialize(new Timestamp(Number.NaN)),
+    'Invalid Date',
+    'an invalid one is printed even when its toString throws'
+  );
+  assert.strictEqual(
+    serialize(invalidWithOwnGetTime),
+    'Invalid Date',
+    'an invalid one is printed whatever its getTime is'
+  );
+  assert.throws(
+    () => serialize(withFailingToISOString),
+    /not available/,
+    'keeps the error of toISOString when the Date is not an invalid one'
   );
 });
 
@@ -395,7 +433,7 @@ test('Serializer (toJSON in a row)', () => {
   assert.strictEqual(
     serialize(new Page(0, [1])),
     'Page {\n  "items": [\n    1\n  ],\n  "number": 10\n}',
-    'endless toJSON stops after ten calls with every value printed'
+    'endless toJSON in a row stops after ten calls with every value printed'
   );
 });
 
@@ -407,7 +445,6 @@ test('Serializer (error while printing what toJSON returns)', () => {
       throw new Error('not ready');
     },
   };
-
   const wrap = (child: unknown) => ({
     child,
     toJSON() {
@@ -423,17 +460,24 @@ test('Serializer (error while printing what toJSON returns)', () => {
   assert.strictEqual(calls, levels, 'calls each nested toJSON only once');
 });
 
-test('Serializer (toJSON that throws undefined)', () => {
-  const value = {
-    id: 1,
-    toJSON() {
-      throw undefined;
-    },
-  };
+test('Serializer (toJSON that throws what is not an error)', () => {
+  const { proxy: revoked, revoke } = Proxy.revocable({}, {});
+  const cases: [name: string, thrown: unknown][] = [
+    ['undefined', undefined],
+    ['a revoked proxy', revoked],
+  ];
 
-  assert.strictEqual(
-    serialize(value),
-    '{\n  "id": 1,\n  "toJSON": [Function toJSON]\n}',
-    'falls back to the original object'
-  );
+  revoke();
+
+  for (const [name, thrown] of cases)
+    assert.strictEqual(
+      serialize({
+        id: 1,
+        toJSON() {
+          throw thrown;
+        },
+      }),
+      '{\n  "id": 1,\n  "toJSON": [Function toJSON]\n}',
+      `falls back to the original object when toJSON throws ${name}`
+    );
 });

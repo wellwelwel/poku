@@ -201,7 +201,7 @@ describe('Plugin serializers', () => {
       serialize: (value, serializeValue) => {
         const content = (value as Box).value;
 
-        if (!Array.isArray(content)) return undefined!;
+        if (!Array.isArray(content)) return content as string;
 
         const [firstError] = content.map((box) => {
           try {
@@ -214,12 +214,12 @@ describe('Plugin serializers', () => {
         throw firstError;
       },
     });
-    const boxes = new Box([new Box(1), new Box(2)]);
+    const boxes = new Box([new Box(42), new Box(null)]);
 
     try {
       nodeAssert.throws(
         () => serialize({ toJSON: () => ({ boxes }) }),
-        /must return a string, but it returned undefined/
+        /must return a string, but it returned number/
       );
     } finally {
       dispose();
@@ -227,19 +227,23 @@ describe('Plugin serializers', () => {
   });
 
   it('formats the object itself when a formatter throws for what toJSON returns', () => {
+    const { proxy: revoked, revoke } = Proxy.revocable({}, {});
     const dispose = registerSerializer({
       name: 'test.box',
       test: (value) => value instanceof Box,
-      serialize: () => {
-        throw new TypeError('formatter failed');
+      serialize: (value) => {
+        throw (value as Box).value;
       },
     });
 
+    revoke();
+
     try {
-      nodeAssert.strictEqual(
-        serialize({ id: 1, toJSON: () => ({ box: new Box(42) }) }),
-        '{\n  "id": 1,\n  "toJSON": [Function toJSON]\n}'
-      );
+      for (const thrown of [new TypeError('formatter failed'), revoked])
+        nodeAssert.strictEqual(
+          serialize({ id: 1, toJSON: () => ({ box: new Box(thrown) }) }),
+          '{\n  "id": 1,\n  "toJSON": [Function toJSON]\n}'
+        );
     } finally {
       dispose();
     }

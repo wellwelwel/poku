@@ -14,10 +14,10 @@ const TODO_MARKER = String(format('●').cyan().bold()).slice(
 );
 
 const proto = Object.prototype;
-const typedArrayPrototype: Uint8Array = Object.getPrototypeOf(
+const typedArrayPrototype: Pick<Uint8Array, 'join'> = Object.getPrototypeOf(
   Uint8Array.prototype
 );
-const arrayJoin: (
+const typedArrayJoin: (
   this: ArrayLike<number | bigint>,
   separator: string
 ) => string = typedArrayPrototype.join;
@@ -28,7 +28,7 @@ const BYTE_HEX = Array.from(
   (_, byte) => `0x${byte.toString(16).padStart(2, '0').toUpperCase()}`
 );
 
-let invalidResultErrors: WeakSet<TypeError> | undefined;
+let invalidResultErrors: WeakSet<object> | undefined;
 
 const indent = (depth: number): string => INDENTS[depth] ?? '  '.repeat(depth);
 
@@ -66,26 +66,53 @@ export const serialize = (
   return name ? `[Function ${name}]` : '[Function]';
 };
 
+const serializeDate = (value: Date): string => {
+  try {
+    return value.toISOString();
+  } catch (error) {
+    try {
+      if (Number.isNaN(Date.prototype.getTime.call(value)))
+        return 'Invalid Date';
+    } catch {}
+
+    throw error;
+  }
+};
+
 const joinTypedArray = (
   typed: ArrayLike<number | bigint>,
   separator: string
 ): string => {
   if (typeof typed[0] === 'bigint')
-    return `${arrayJoin.call(typed, `n${separator}`)}n`;
+    return `${typedArrayJoin.call(typed, `n${separator}`)}n`;
 
+  const joined = typedArrayJoin.call(typed, separator);
   const nativeName: string | undefined = Reflect.get(
     typedArrayPrototype,
     Symbol.toStringTag,
     typed
   );
 
-  if (nativeName?.startsWith('Float'))
-    return Array.from(typedArrayPrototype.values.call(typed), (element) =>
-      serialize(element)
-    ).join(separator);
+  if (!nativeName?.startsWith('Float')) return joined;
 
-  return arrayJoin.call(typed, separator);
+  return joined
+    .split(separator)
+    .map((text, index) => (Object.is(typed[index], -0) ? '-0' : text))
+    .join(separator);
 };
+
+const markAsInvalidResult = (error: TypeError): TypeError => {
+  invalidResultErrors ??= new WeakSet();
+  invalidResultErrors.add(error);
+
+  return error;
+};
+
+const isInvalidResultError = (error: unknown): boolean =>
+  invalidResultErrors !== undefined &&
+  typeof error === 'object' &&
+  error !== null &&
+  invalidResultErrors.has(error);
 
 const serializeObject = (
   value: object,
@@ -109,14 +136,11 @@ const serializeObject = (
 
         if (typeof text === 'string') return text;
 
-        const error = new TypeError(
-          `The serializer "${serializer.name}" must return a string, but it returned ${text === null ? 'null' : typeof text}.`
+        throw markAsInvalidResult(
+          new TypeError(
+            `The serializer "${serializer.name}" must return a string, but it returned ${text === null ? 'null' : typeof text}.`
+          )
         );
-
-        invalidResultErrors ??= new WeakSet();
-        invalidResultErrors.add(error);
-
-        throw error;
       } finally {
         seen.delete(value);
       }
@@ -150,10 +174,7 @@ const serializeObject = (
 
   if (!isPlainObject) {
     if (value instanceof RegExp) return String(value);
-    if (value instanceof Date)
-      return Number.isNaN(value.getTime())
-        ? 'Invalid Date'
-        : value.toISOString();
+    if (value instanceof Date) return serializeDate(value);
 
     if (value instanceof Error)
       return `[${value.name || 'Error'}: ${value.message ?? ''}]`;
@@ -274,11 +295,11 @@ const serializeObject = (
 
     try {
       const replaced = (toJSON as (key?: string) => unknown).call(value, '');
+
       if (replaced !== value)
         return serialize(replaced, seen, depth, toJSONCalls + 1);
     } catch (error) {
-      if (error instanceof TypeError && invalidResultErrors?.has(error))
-        throw error;
+      if (isInvalidResultError(error)) throw error;
     } finally {
       seen.delete(value);
     }

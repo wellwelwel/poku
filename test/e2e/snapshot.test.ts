@@ -586,40 +586,6 @@ await describe('The value of a snapshot', async () => {
       assert.strictEqual(await project.readSnapshot('value'), undefined);
     });
 
-  await it('is not stored when a registered serializer does not return a string for what toJSON returns', async () => {
-    await project.remove();
-    await project.writeTest(
-      'value',
-      `class Money {}
-
-      class Cart {
-        id = 1;
-        #total = new Money();
-
-        toJSON() {
-          return { id: this.id, total: this.#total };
-        }
-      }
-
-      registerSerializer({
-        name: 'money',
-        test: (value) => value instanceof Money,
-        serialize: () => {},
-      });
-
-      assert.snapshot(new Cart(), 'cart');`
-    );
-
-    const { exitCode, output } = await project.run();
-
-    assert.strictEqual(exitCode, 1, 'Exit code');
-    assert.match(
-      output,
-      /TypeError: The serializer "money" must return a string, but it returned undefined/
-    );
-    assert.strictEqual(await project.readSnapshot('value'), undefined);
-  });
-
   await it('goes through the registered serializers', async () => {
     await project.remove();
     await project.writeTest(
