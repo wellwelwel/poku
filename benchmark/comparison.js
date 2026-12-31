@@ -108,6 +108,28 @@ const getDetails = async ({ name, label }, runnerResults) => {
   ].join('\n');
 };
 
+const getExitFailure = (name, scenario, { measurements }) => {
+  const shouldPass = scenario === 'success';
+  const exitCodes = [
+    ...new Set(measurements.map(({ exit_code }) => exit_code)),
+  ];
+
+  if (exitCodes.every((exitCode) => (exitCode === 0) === shouldPass)) return;
+
+  return `${scenario}: ${name} should exit with ${shouldPass ? '0' : 'an error code'} in every run, but exited with ${exitCodes.join(', ')}.`;
+};
+
+const getExitFailures = ({ label }, runnerResults) =>
+  runnerResults
+    .flatMap(({ runner, comparisons }) =>
+      comparisons.flatMap(({ scenario, other, poku }) => [
+        getExitFailure(formatName(runner), scenario, other),
+        getExitFailure(`🐷 Poku beside ${formatName(runner)}`, scenario, poku),
+      ])
+    )
+    .filter((failure) => failure !== undefined)
+    .map((failure) => `${label}, ${failure}`);
+
 const getRatioFailures = (runnerResults) =>
   runnerResults
     .filter(
@@ -248,6 +270,8 @@ for (const cat of categories) {
   const runnerCells = data.runnerResults.map(({ avgMean }) =>
     formatTime(avgMean, data.pokuMean)
   );
+
+  failures.push(...getExitFailures(cat, data.runnerResults));
 
   if (isCI) failures.push(...getRatioFailures(data.runnerResults));
 
