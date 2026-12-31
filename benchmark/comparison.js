@@ -11,6 +11,8 @@ const mode = process.argv[2] ?? 'all';
 
 const scenarios = ['success', 'failure', 'balanced'];
 
+const COMMENT_LIMIT = 65_536;
+
 const latex = (color, value) =>
   '$' + '{' + `\\color{${color}}\\textsf{${value}}` + '}$';
 
@@ -105,6 +107,17 @@ const getDetails = async ({ name, label }, runnerResults) => {
     '',
   ].join('\n');
 };
+
+const getRatioFailures = (runnerResults) =>
+  runnerResults
+    .filter(
+      ({ runner, avgRatio }) =>
+        runner.expectedRatio && avgRatio < runner.expectedRatio
+    )
+    .map(
+      ({ runner, avgRatio }) =>
+        `${formatName(runner)} failed benchmark: ${avgRatio.toFixed(2)}x < ${runner.expectedRatio}x.`
+    );
 
 const getCategoryData = async (resultsDir, runners) => {
   let pokuMeanSum = 0;
@@ -232,16 +245,11 @@ for (const cat of categories) {
   if (!pokuSha) pokuSha = data.pokuSha;
 
   const pokuCell = formatTime(data.pokuMean);
-  const runnerCells = data.runnerResults.map(
-    ({ runner, avgMean, avgRatio }) => {
-      if (runner.expectedRatio && avgRatio < runner.expectedRatio) {
-        failures.push(
-          `${formatName(runner)} failed benchmark: ${avgRatio.toFixed(2)}x < ${runner.expectedRatio}x.`
-        );
-      }
-      return formatTime(avgMean, data.pokuMean);
-    }
+  const runnerCells = data.runnerResults.map(({ avgMean }) =>
+    formatTime(avgMean, data.pokuMean)
   );
+
+  if (isCI) failures.push(...getRatioFailures(data.runnerResults));
 
   rows.push(`| **${cat.label}** | ${pokuCell} | ${runnerCells.join(' | ')} |`);
   details.push(await getDetails(cat, data.runnerResults));
@@ -279,10 +287,15 @@ const output = [
 
 await writeFile('./output.md', output);
 
-if (failures.length > 0) {
-  if (isCI) {
-    failures.forEach((msg) => console.warn(msg));
-  }
+const commentLength = output.trim().length;
 
-  exit(isCI ? 1 : 0);
+if (commentLength > COMMENT_LIMIT) {
+  failures.push(
+    `The comment has ${commentLength} characters, ${commentLength - COMMENT_LIMIT} more than the limit of ${COMMENT_LIMIT}.`
+  );
+}
+
+if (failures.length > 0) {
+  console.error(failures.join('\n'));
+  exit(1);
 }
