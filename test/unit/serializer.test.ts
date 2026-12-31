@@ -326,3 +326,103 @@ test('Serializer (multiple symbol keys are sorted deterministically)', () => {
     'symbol key order is deterministic regardless of insertion order'
   );
 });
+
+test('Serializer (key order does not depend on the language of the machine)', () => {
+  assert.strictEqual(
+    serialize({ b: 1, a: 2, _id: 3, URL: 4 }),
+    '{\n  "URL": 4,\n  "_id": 3,\n  "a": 2,\n  "b": 1\n}',
+    'string keys follow their code units'
+  );
+
+  assert.strictEqual(
+    serialize({ [Symbol.for('a')]: 1, [Symbol.for('B')]: 2 }),
+    '{\n  Symbol(B): 2,\n  Symbol(a): 1\n}',
+    'symbol keys follow the code units of their descriptions'
+  );
+});
+
+test('Serializer (negative zero)', () => {
+  class Samples extends Float32Array {}
+
+  assert.strictEqual(serialize(-0), '-0', 'number');
+  assert.strictEqual(
+    serialize(new Float64Array([-0, 0, 1.5])),
+    'Float64Array [\n  -0,\n  0,\n  1.5\n]',
+    'typed array'
+  );
+  assert.strictEqual(
+    serialize(new Samples([-0])),
+    'Samples [\n  -0\n]',
+    'class that extends a typed array'
+  );
+});
+
+test('Serializer (invalid Date)', () => {
+  assert.strictEqual(
+    serialize({ createdAt: new Date(Number.NaN) }),
+    '{\n  "createdAt": Invalid Date\n}',
+    'is printed instead of throwing'
+  );
+});
+
+test('Serializer (toJSON in a row)', () => {
+  class Page {
+    constructor(
+      readonly number: number,
+      readonly items: number[]
+    ) {}
+    toJSON() {
+      return new Page(this.number + 1, this.items);
+    }
+  }
+
+  assert.strictEqual(
+    serialize({ toJSON: () => ({ toJSON: () => 'text' }) }),
+    '"text"',
+    'the result of toJSON can have its own toJSON'
+  );
+  assert.strictEqual(
+    serialize(new Page(0, [1])),
+    'Page {\n  "items": [\n    1\n  ],\n  "number": 10\n}',
+    'endless toJSON stops after ten calls with every value printed'
+  );
+});
+
+test('Serializer (error while printing what toJSON returns)', () => {
+  const levels = 12;
+  let calls = 0;
+  let value: unknown = {
+    get total() {
+      throw new Error('not ready');
+    },
+  };
+
+  const wrap = (child: unknown) => ({
+    child,
+    toJSON() {
+      calls++;
+      return { child };
+    },
+  });
+
+  for (let level = 0; level < levels; level++) value = wrap(value);
+
+  serialize(value);
+
+  assert.strictEqual(calls, levels, 'calls each nested toJSON only once');
+});
+
+test('Serializer (toJSON that throws undefined)', () => {
+  const value = {
+    id: 1,
+    toJSON() {
+      throw undefined;
+    },
+  };
+
+  assert.strictEqual(
+    serialize(value),
+    '{\n  "id": 1,\n  "toJSON": [Function toJSON]\n}',
+    'falls back to the original object'
+  );
+});

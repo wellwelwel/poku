@@ -173,6 +173,46 @@ describe('Plugin serializers', () => {
     }
   });
 
+  it('rejects a serializer that does not return a string for what toJSON returns', () => {
+    const dispose = registerSerializer({
+      name: 'test.box',
+      test: (value) => value instanceof Box,
+      serialize: () => undefined!,
+    });
+
+    try {
+      nodeAssert.throws(
+        () => serialize({ toJSON: () => ({ box: new Box(42) }) }),
+        {
+          name: 'TypeError',
+          message:
+            'The serializer "test.box" must return a string, but it returned undefined.',
+        }
+      );
+    } finally {
+      dispose();
+    }
+  });
+
+  it('formats the object itself when a formatter throws for what toJSON returns', () => {
+    const dispose = registerSerializer({
+      name: 'test.box',
+      test: (value) => value instanceof Box,
+      serialize: () => {
+        throw new Error('formatter failed');
+      },
+    });
+
+    try {
+      nodeAssert.strictEqual(
+        serialize({ id: 1, toJSON: () => ({ box: new Box(42) }) }),
+        '{\n  "id": 1,\n  "toJSON": [Function toJSON]\n}'
+      );
+    } finally {
+      dispose();
+    }
+  });
+
   it('does not invoke matchers for primitives and propagates matcher errors', () => {
     let calls = 0;
     const dispose = registerSerializer({
