@@ -20,30 +20,26 @@ BIN_BUN_NOISO="bun test"
 BIN_POKU_BUN_NOISO="$BIN_POKU_BUN --isolation=none"
 BIN_POKU_DENO_NOISO="$BIN_POKU_DENO --isolation=none"
 
+BIN_POKU_UPDATE="$BIN_POKU --updateSnapshot"
+BIN_JEST_UPDATE="$BIN_JEST --updateSnapshot"
+BIN_VITEST_UPDATE="$BIN_VITEST --update=all"
+BIN_NODE_UPDATE="$BIN_NODE --test-update-snapshots"
+BIN_BUN_UPDATE="$BIN_BUN --update-snapshots"
+BIN_DENO_UPDATE="$BIN_DENO --update-snapshots"
+
 if [ "$MODE" = "all" ]; then
   rm -rf results
-elif [ "$MODE" = "execution" ]; then
-  rm -rf results/execution
-elif [ "$MODE" = "assertions" ]; then
-  rm -rf results/assertions
-elif [ "$MODE" = "nesting" ]; then
-  rm -rf results/nesting
-elif [ "$MODE" = "no-isolation" ]; then
-  rm -rf results/no-isolation
 fi
 
-mkdir -p results/assertions/success
-mkdir -p results/assertions/failure
-mkdir -p results/assertions/balanced
-mkdir -p results/execution/success
-mkdir -p results/execution/balanced
-mkdir -p results/execution/failure
-mkdir -p results/nesting/success
-mkdir -p results/nesting/failure
-mkdir -p results/nesting/balanced
-mkdir -p results/no-isolation/success
-mkdir -p results/no-isolation/failure
-mkdir -p results/no-isolation/balanced
+for category in execution no-isolation assertions snapshots nesting; do
+  if [ "$MODE" = "$category" ]; then
+    rm -rf "results/${category}"
+  fi
+
+  for scenario in success failure balanced; do
+    mkdir -p "results/${category}/${scenario}"
+  done
+done
 
 measure() {
   local result_file=$1
@@ -84,6 +80,25 @@ assertion() {
 
   echo "assertions: ${dir}"
   measure "results/assertions/${dir}/${name}.json" \
+    --command-name "$name" "$cmd_src" \
+    --command-name "🐷 Poku ($SHORT_SHA)" "$cmd_poku"
+}
+
+snapshot() {
+  local name=$1
+  local bin=$2
+  local bin_update=$3
+  local dir=$4
+  local file=$5
+  local poku_bin=${6:-$BIN_POKU}
+  local path_src="\"./test/snapshot/${dir}/${file}\""
+  local path_poku="\"./test/snapshot/${dir}/poku.spec.js\""
+  local cmd_src="$bin $path_src"
+  local cmd_poku="$poku_bin $path_poku"
+
+  echo "snapshots: ${dir}"
+  measure "results/snapshots/${dir}/${name}.json" \
+    --setup "$bin_update $path_src && $BIN_POKU_UPDATE $path_poku" \
     --command-name "$name" "$cmd_src" \
     --command-name "🐷 Poku ($SHORT_SHA)" "$cmd_poku"
 }
@@ -172,6 +187,30 @@ assertion "bun" "$BIN_BUN" "balanced" "bun.spec.js" "$BIN_POKU_BUN"
 assertion "deno" "$BIN_DENO" "success" "deno.test.js" "$BIN_POKU_DENO"
 assertion "deno" "$BIN_DENO" "failure" "deno.test.js" "$BIN_POKU_DENO"
 assertion "deno" "$BIN_DENO" "balanced" "deno.test.js" "$BIN_POKU_DENO"
+
+fi
+
+if [ "$MODE" = "all" ] || [ "$MODE" = "snapshots" ]; then
+
+snapshot "jest" "$BIN_JEST" "$BIN_JEST_UPDATE" "success" "jest.spec.js"
+snapshot "jest" "$BIN_JEST" "$BIN_JEST_UPDATE" "failure" "jest.spec.js"
+snapshot "jest" "$BIN_JEST" "$BIN_JEST_UPDATE" "balanced" "jest.spec.js"
+
+snapshot "vitest" "$BIN_VITEST" "$BIN_VITEST_UPDATE" "success" "vitest.spec.js"
+snapshot "vitest" "$BIN_VITEST" "$BIN_VITEST_UPDATE" "failure" "vitest.spec.js"
+snapshot "vitest" "$BIN_VITEST" "$BIN_VITEST_UPDATE" "balanced" "vitest.spec.js"
+
+snapshot "node" "$BIN_NODE" "$BIN_NODE_UPDATE" "success" "node.spec.js"
+snapshot "node" "$BIN_NODE" "$BIN_NODE_UPDATE" "failure" "node.spec.js"
+snapshot "node" "$BIN_NODE" "$BIN_NODE_UPDATE" "balanced" "node.spec.js"
+
+snapshot "bun" "$BIN_BUN" "$BIN_BUN_UPDATE" "success" "bun.spec.js" "$BIN_POKU_BUN"
+snapshot "bun" "$BIN_BUN" "$BIN_BUN_UPDATE" "failure" "bun.spec.js" "$BIN_POKU_BUN"
+snapshot "bun" "$BIN_BUN" "$BIN_BUN_UPDATE" "balanced" "bun.spec.js" "$BIN_POKU_BUN"
+
+snapshot "deno" "$BIN_DENO" "$BIN_DENO_UPDATE" "success" "deno.test.js" "$BIN_POKU_DENO"
+snapshot "deno" "$BIN_DENO" "$BIN_DENO_UPDATE" "failure" "deno.test.js" "$BIN_POKU_DENO"
+snapshot "deno" "$BIN_DENO" "$BIN_DENO_UPDATE" "balanced" "deno.test.js" "$BIN_POKU_DENO"
 
 fi
 

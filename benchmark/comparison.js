@@ -250,6 +250,11 @@ const categories = [
     runners: runnersWithoutThresholds,
   },
   {
+    label: '📸 Snapshot',
+    name: 'snapshots',
+    runners: runnersWithoutThresholds,
+  },
+  {
     label: '🔗 Nesting',
     name: 'nesting',
     runners: runnersWithoutThresholds,
