@@ -45,6 +45,18 @@ mkdir -p results/no-isolation/success
 mkdir -p results/no-isolation/failure
 mkdir -p results/no-isolation/balanced
 
+measure() {
+  local result_file=$1
+  local errors
+
+  shift
+
+  if ! { errors=$(hyperfine -i --warmup 3 --runs 10 --export-json "$result_file" "$@" 2>&1 >&3); } 3>&1; then
+    printf '%s\n' "$errors" "No results for ${result_file}" >&2
+    exit 1
+  fi
+}
+
 execution() {
   local name=$1
   local bin=$2
@@ -56,9 +68,9 @@ execution() {
   local cmd_poku="$poku_bin ./test/execution/${dir}/poku"
 
   echo "${out}: ${dir}"
-  hyperfine -i --warmup 3 --runs 10 --export-json "results/${out}/${dir}/${name}.json" \
+  measure "results/${out}/${dir}/${name}.json" \
     --command-name "$name" "$cmd_src" \
-    --command-name "🐷 Poku ($SHORT_SHA)" "$cmd_poku" 2>/dev/null
+    --command-name "🐷 Poku ($SHORT_SHA)" "$cmd_poku"
 }
 
 assertion() {
@@ -71,9 +83,9 @@ assertion() {
   local cmd_poku="$poku_bin \"./test/assertion/${dir}/poku.spec.js\""
 
   echo "assertions: ${dir}"
-  hyperfine -i --warmup 3 --runs 10 --export-json "results/assertions/${dir}/${name}.json" \
+  measure "results/assertions/${dir}/${name}.json" \
     --command-name "$name" "$cmd_src" \
-    --command-name "🐷 Poku ($SHORT_SHA)" "$cmd_poku" 2>/dev/null
+    --command-name "🐷 Poku ($SHORT_SHA)" "$cmd_poku"
 }
 
 nesting() {
@@ -86,9 +98,9 @@ nesting() {
   local cmd_poku="$poku_bin \"./test/nesting/${dir}/poku.spec.js\""
 
   echo "nesting: ${dir}"
-  hyperfine -i --warmup 3 --runs 10 --export-json "results/nesting/${dir}/${name}.json" \
+  measure "results/nesting/${dir}/${name}.json" \
     --command-name "$name" "$cmd_src" \
-    --command-name "🐷 Poku ($SHORT_SHA)" "$cmd_poku" 2>/dev/null
+    --command-name "🐷 Poku ($SHORT_SHA)" "$cmd_poku"
 }
 
 if [ "$MODE" = "all" ] || [ "$MODE" = "execution" ]; then
