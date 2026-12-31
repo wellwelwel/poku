@@ -66,16 +66,14 @@ jobs:
           npm --prefix benchmark ci
 
       - name: 🎖️ Rock it
-        run: cd benchmark && sh benchmark.sh execution | tee partial-execution.md
+        run: cd benchmark && sh benchmark.sh execution
 
       - name: ➕ Upload artifact
         uses: actions/upload-artifact@v7
         with:
           name: bench-execution
           retention-days: 1
-          path: |
-            benchmark/partial-execution.md
-            benchmark/results/execution
+          path: benchmark/results
 
   bench-no-isolation:
     runs-on: ubuntu-latest
@@ -125,16 +123,14 @@ jobs:
           npm --prefix benchmark ci
 
       - name: 🎖️ Rock it
-        run: cd benchmark && sh benchmark.sh no-isolation | tee partial-no-isolation.md
+        run: cd benchmark && sh benchmark.sh no-isolation
 
       - name: ➕ Upload artifact
         uses: actions/upload-artifact@v7
         with:
           name: bench-no-isolation
           retention-days: 1
-          path: |
-            benchmark/partial-no-isolation.md
-            benchmark/results/no-isolation
+          path: benchmark/results
 
   bench-assertions:
     runs-on: ubuntu-latest
@@ -185,16 +181,14 @@ jobs:
           cd benchmark && deno install
 
       - name: 🎖️ Rock it
-        run: cd benchmark && sh benchmark.sh assertions | tee partial-assertions.md
+        run: cd benchmark && sh benchmark.sh assertions
 
       - name: ➕ Upload artifact
         uses: actions/upload-artifact@v7
         with:
           name: bench-assertions
           retention-days: 1
-          path: |
-            benchmark/partial-assertions.md
-            benchmark/results/assertions
+          path: benchmark/results
 
   bench-nesting:
     runs-on: ubuntu-latest
@@ -244,16 +238,14 @@ jobs:
           npm --prefix benchmark ci
 
       - name: 🎖️ Rock it
-        run: cd benchmark && sh benchmark.sh nesting | tee partial-nesting.md
+        run: cd benchmark && sh benchmark.sh nesting
 
       - name: ➕ Upload artifact
         uses: actions/upload-artifact@v7
         with:
           name: bench-nesting
           retention-days: 1
-          path: |
-            benchmark/partial-nesting.md
-            benchmark/results/nesting
+          path: benchmark/results
 
   compare:
     needs:
@@ -276,11 +268,7 @@ jobs:
         with:
           pattern: bench-*
           merge-multiple: true
-          path: benchmark
-
-      - name: 📝 Assemble output
-        run: |
-          { cat benchmark/partial-execution.md; cat benchmark/partial-no-isolation.md; cat benchmark/partial-assertions.md; cat benchmark/partial-nesting.md; } > benchmark/output.md
+          path: benchmark/results
 
       - name: 📊 Compare
         run: cd benchmark && node comparison.js
