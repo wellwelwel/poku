@@ -173,6 +173,82 @@ describe('Plugin serializers', () => {
     }
   });
 
+  it('rejects a serializer that does not return a string for what toJSON returns', () => {
+    const dispose = registerSerializer({
+      name: 'test.box',
+      test: (value) => value instanceof Box,
+      serialize: () => undefined!,
+    });
+
+    try {
+      nodeAssert.throws(
+        () => serialize({ toJSON: () => ({ box: new Box(42) }) }),
+        {
+          name: 'TypeError',
+          message:
+            'The serializer "test.box" must return a string, but it returned undefined.',
+        }
+      );
+    } finally {
+      dispose();
+    }
+  });
+
+  it('rejects the first of two results that are not strings for what toJSON returns', () => {
+    const dispose = registerSerializer({
+      name: 'test.box',
+      test: (value) => value instanceof Box,
+      serialize: (value, serializeValue) => {
+        const content = (value as Box).value;
+
+        if (!Array.isArray(content)) return content as string;
+
+        const [firstError] = content.map((box) => {
+          try {
+            return serializeValue(box);
+          } catch (error) {
+            return error;
+          }
+        });
+
+        throw firstError;
+      },
+    });
+    const boxes = new Box([new Box(42), new Box(null)]);
+
+    try {
+      nodeAssert.throws(
+        () => serialize({ toJSON: () => ({ boxes }) }),
+        /must return a string, but it returned number/
+      );
+    } finally {
+      dispose();
+    }
+  });
+
+  it('formats the object itself when a formatter throws for what toJSON returns', () => {
+    const { proxy: revoked, revoke } = Proxy.revocable({}, {});
+    const dispose = registerSerializer({
+      name: 'test.box',
+      test: (value) => value instanceof Box,
+      serialize: (value) => {
+        throw (value as Box).value;
+      },
+    });
+
+    revoke();
+
+    try {
+      for (const thrown of [new TypeError('formatter failed'), revoked])
+        nodeAssert.strictEqual(
+          serialize({ id: 1, toJSON: () => ({ box: new Box(thrown) }) }),
+          '{\n  "id": 1,\n  "toJSON": [Function toJSON]\n}'
+        );
+    } finally {
+      dispose();
+    }
+  });
+
   it('does not invoke matchers for primitives and propagates matcher errors', () => {
     let calls = 0;
     const dispose = registerSerializer({

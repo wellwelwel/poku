@@ -149,7 +149,11 @@ test('creates a user', () => {
 });
 ```
 
-The same `.snap` file serves **Node.js**, **Bun**, and **Deno**, so also avoid what each one writes in its own way, such as the message of an error thrown by the engine.
+The same `.snap` file serves **Node.js**, **Bun**, and **Deno**, so also avoid what each one writes in its own way:
+
+- The message of an error thrown by the engine.
+- An instance of `EventEmitter`, `EventTarget`, or a class that extends them. It shows what the runtime keeps inside it, which also changes between versions. Take the snapshot of its own fields instead, such as `{ id: order.id, status: order.status }`.
+- A `Blob` on **Deno**, which prints an identifier that changes on each run, so its snapshot never passes again.
 
 ### Values that print empty
 
