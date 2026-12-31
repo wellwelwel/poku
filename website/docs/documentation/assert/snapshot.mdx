@@ -116,7 +116,7 @@ for (const language of ['en', 'pt']) {
 ```
 
 - Using a name again in the same test file passes with the same value and fails with a different one.
-- Each test file has its own `.snap`, so different files can use the same name. A snapshot taken by a helper goes to the `.snap` of the test file that is running, and one taken in a `Worker` or a child process stays beside the script that it runs. The [hooks of the config file](/docs/documentation/helpers/before-after-each/per-file) run outside of the test files, so a snapshot fails there.
+- Each test file has its own `.snap`, so different files can use the same name. A snapshot taken by a helper goes to the `.snap` of the test file that is running, and one taken in a `Worker` or a child process stays beside the script that it runs. When several of them run the same script at the same time, they can lose each other's new or updated snapshots, so send the values to the test and take the snapshots there. The [hooks of the config file](/docs/documentation/helpers/before-after-each/per-file) run outside of the test files, so a snapshot fails there, while one taken in a hook that a script passes to `poku()` stays beside that script.
 - Changing the title of a test or the order of the tests doesn't affect the snapshots.
 - To rename a snapshot, change its name both in the test and in the `.snap` file.
 
