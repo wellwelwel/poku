@@ -28,7 +28,7 @@ const BYTE_HEX = Array.from(
   (_, byte) => `0x${byte.toString(16).padStart(2, '0').toUpperCase()}`
 );
 
-let invalidResultError: TypeError | undefined;
+let invalidResultErrors: WeakSet<TypeError> | undefined;
 
 const indent = (depth: number): string => INDENTS[depth] ?? '  '.repeat(depth);
 
@@ -109,11 +109,14 @@ const serializeObject = (
 
         if (typeof text === 'string') return text;
 
-        invalidResultError = new TypeError(
+        const error = new TypeError(
           `The serializer "${serializer.name}" must return a string, but it returned ${text === null ? 'null' : typeof text}.`
         );
 
-        throw invalidResultError;
+        invalidResultErrors ??= new WeakSet();
+        invalidResultErrors.add(error);
+
+        throw error;
       } finally {
         seen.delete(value);
       }
@@ -274,7 +277,8 @@ const serializeObject = (
       if (replaced !== value)
         return serialize(replaced, seen, depth, toJSONCalls + 1);
     } catch (error) {
-      if (invalidResultError && error === invalidResultError) throw error;
+      if (error instanceof TypeError && invalidResultErrors?.has(error))
+        throw error;
     } finally {
       seen.delete(value);
     }

@@ -194,12 +194,44 @@ describe('Plugin serializers', () => {
     }
   });
 
+  it('rejects the first of two results that are not strings for what toJSON returns', () => {
+    const dispose = registerSerializer({
+      name: 'test.box',
+      test: (value) => value instanceof Box,
+      serialize: (value, serializeValue) => {
+        const content = (value as Box).value;
+
+        if (!Array.isArray(content)) return undefined!;
+
+        const [firstError] = content.map((box) => {
+          try {
+            return serializeValue(box);
+          } catch (error) {
+            return error;
+          }
+        });
+
+        throw firstError;
+      },
+    });
+    const boxes = new Box([new Box(1), new Box(2)]);
+
+    try {
+      nodeAssert.throws(
+        () => serialize({ toJSON: () => ({ boxes }) }),
+        /must return a string, but it returned undefined/
+      );
+    } finally {
+      dispose();
+    }
+  });
+
   it('formats the object itself when a formatter throws for what toJSON returns', () => {
     const dispose = registerSerializer({
       name: 'test.box',
       test: (value) => value instanceof Box,
       serialize: () => {
-        throw new Error('formatter failed');
+        throw new TypeError('formatter failed');
       },
     });
 
