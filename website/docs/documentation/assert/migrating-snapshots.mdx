@@ -1,0 +1,148 @@
+---
+sidebar_position: 2
+tags: [migration, snapshot, snapshots, Jest, Vitest, Bun, Deno, Mocha]
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# 🚚 Migrating Snapshots
+
+**Poku** has a format of its own for [snapshots](/docs/documentation/assert/snapshot), so the files of other test runners are not converted. The tests move, and the values are written again:
+
+1. Run the tests in the current test runner and make sure that every snapshot passes.
+2. Change the calls, giving each one a name that is unique in its test file.
+3. Delete the old snapshot files.
+4. Run `npx poku` once to write the new ones.
+5. Review the new files and commit them, along with the deletion of the old ones.
+
+:::tip
+**Change only the tests between the first and the fourth steps.** The values that **Poku** writes then come from the same code that has just passed, which is what assures that nothing changed on the way.
+:::
+
+## The Calls and the Files
+
+<Tabs groupId='migrating-snapshots'>
+  <TabItem default value='Jest'>
+
+```diff
++ import { assert, describe, it } from 'poku';
+  import { listUsers } from '../src/users.js';
+
+  describe('Users', () => {
+    it('lists every user', () => {
+-     expect(listUsers()).toMatchSnapshot();
++     assert.snapshot(listUsers(), 'users list');
+    });
+  });
+```
+
+Delete `test/__snapshots__/users.test.js.snap`.
+
+  </TabItem>
+  <TabItem value='Vitest'>
+
+```diff
+- import { describe, expect, it } from 'vitest';
++ import { assert, describe, it } from 'poku';
+  import { listUsers } from '../src/users.js';
+
+  describe('Users', () => {
+    it('lists every user', () => {
+-     expect(listUsers()).toMatchSnapshot();
++     assert.snapshot(listUsers(), 'users list');
+    });
+  });
+```
+
+Delete `test/__snapshots__/users.test.js.snap`.
+
+  </TabItem>
+  <TabItem value='Bun'>
+
+```diff
+- import { describe, expect, it } from 'bun:test';
++ import { assert, describe, it } from 'poku';
+  import { listUsers } from '../src/users.js';
+
+  describe('Users', () => {
+    it('lists every user', () => {
+-     expect(listUsers()).toMatchSnapshot();
++     assert.snapshot(listUsers(), 'users list');
+    });
+  });
+```
+
+Delete `test/__snapshots__/users.test.js.snap`. In the fourth step, run `bun --bun poku`.
+
+  </TabItem>
+  <TabItem value='Node.js'>
+
+```diff
+- import { describe, it } from 'node:test';
++ import { assert, describe, it } from 'poku';
+  import { listUsers } from '../src/users.js';
+
+  describe('Users', () => {
+-   it('lists every user', (t) => {
+-     t.assert.snapshot(listUsers());
++   it('lists every user', () => {
++     assert.snapshot(listUsers(), 'users list');
+    });
+  });
+```
+
+Delete `test/users.test.js.snapshot`. New snapshots are written without a flag such as `--test-update-snapshots`.
+
+  </TabItem>
+  <TabItem value='Deno'>
+
+```diff
++ import { assert, test } from 'poku';
+  import { listUsers } from '../src/users.js';
+
+- Deno.test('lists every user', async (t) => {
+-   await t.assertSnapshot(listUsers());
++ test('lists every user', () => {
++   assert.snapshot(listUsers(), 'users list');
+  });
+```
+
+The same goes for `assertSnapshot(t, value)`, from `@std/testing/snapshot`. Delete `test/__snapshots__/users.test.js.snap`. In the fourth step, allow the tests to write: `deno run npm:poku --denoAllow='read,write,env,run,net'`.
+
+  </TabItem>
+  <TabItem value='Mocha'>
+
+**Mocha** has no snapshots, so they come from a library, such as [**snap-shot-it**](https://github.com/bahmutov/snap-shot-it):
+
+```diff
+- const snapshot = require('snap-shot-it');
++ const { assert, describe, it } = require('poku');
+  const { listUsers } = require('../src/users.js');
+
+  describe('Users', () => {
+    it('lists every user', () => {
+-     snapshot(listUsers());
++     assert.snapshot(listUsers(), 'users list');
+    });
+  });
+```
+
+Delete `__snapshots__/users.test.js`, in the root of the project. For a library that has `toMatchSnapshot`, follow the steps of **Jest**.
+
+  </TabItem>
+</Tabs>
+
+:::caution
+Don't leave the old files behind. **Poku** refuses the ones that have the name of its own, and runs as tests the ones of **Node.js** and **snap-shot-it**, whose names match its default filter.
+:::
+
+## Other Calls
+
+| Call                                              | In **Poku**                                                                                                                                 |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `toMatchInlineSnapshot`                           | `assert.deepStrictEqual`, with the value in the test itself                                                                                 |
+| `toMatchSnapshot({ id: expect.any(Number) })`     | Replace the values [that change on each run](/docs/documentation/assert/snapshot#values-that-change-on-each-run) before taking the snapshot |
+| `toThrowErrorMatchingSnapshot`                    | `assert.throws`, with the expected message                                                                                                  |
+| `toMatchFileSnapshot` and `t.assert.fileSnapshot` | `assert.strictEqual`, with the content of the file                                                                                          |
+| `addSnapshotSerializer` and other serializers     | [`registerSerializer`](/docs/documentation/plugins/serializers)                                                                             |

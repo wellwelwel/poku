@@ -5,6 +5,6 @@ const require = createRequire(import.meta.url);
 
 const { assert } = require('../../../../../lib/modules/index.cjs');
 
-await it('ESM test', () => {
+it('ESM test', () => {
   assert.fail('CommonJS reason');
 });

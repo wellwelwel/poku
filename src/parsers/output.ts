@@ -70,8 +70,14 @@ const serializeObject = (
     if (serializer) {
       seen.add(value);
       try {
-        return serializer.serialize(value, (child) =>
+        const text: unknown = serializer.serialize(value, (child) =>
           serialize(child, seen, depth + 1)
+        );
+
+        if (typeof text === 'string') return text;
+
+        throw new TypeError(
+          `The serializer "${serializer.name}" must return a string, but it returned ${text === null ? 'null' : typeof text}.`
         );
       } finally {
         seen.delete(value);

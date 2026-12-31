@@ -1,0 +1,269 @@
+---
+sidebar_position: 1
+tags: [assert, assertions, snapshot, snapshots, toMatchSnapshot]
+---
+
+import { FAQ } from '@site/src/components/FAQ';
+import { History } from '@site/src/components/History';
+
+# 📸 assert.snapshot
+
+> `assert.snapshot(value: unknown, name: string): void`
+
+Stores a value in a file the first time a test runs, and compares the value with that file from then on. It's also available in `strict`.
+
+<History
+  records={[
+    {
+      version: '4.7.0',
+      changes: [
+        <>
+          Add <code>assert.snapshot</code>.
+        </>,
+      ],
+    },
+  ]}
+/>
+
+:::important
+**The `name` is required and has to be unique in the test file.**
+
+**Jest**, **Vitest**, **Bun**, and **Node.js** build a key from the title of the test and the order of the calls. In **Poku**, tests are just **JavaScript**: nothing maps them, titles are optional, and they can run at the same time. That's why the key is the name you give, exactly as you write it.
+:::
+
+## Basic Usage
+
+> `test/users.test.ts`
+
+```ts
+import { assert, describe, it } from 'poku';
+
+const listUsers = () => [
+  { id: 1, name: 'Alice', role: 'admin' },
+  { id: 2, name: 'Bob', role: 'user' },
+];
+
+describe('Users', () => {
+  it('lists every user', () => {
+    assert.snapshot(listUsers(), 'users list');
+  });
+});
+```
+
+The first run passes and writes the value beside the test file:
+
+> `test/__snapshots__/users.test.ts.snap`
+
+```js
+// Poku Snapshot v1, https://poku.io/docs/documentation/assert/snapshot
+
+exports[`users list`] = `[
+  {
+    "id": 1,
+    "name": "Alice",
+    "role": "admin"
+  },
+  {
+    "id": 2,
+    "name": "Bob",
+    "role": "user"
+  }
+]`;
+```
+
+**Commit this file with the test.** From then on, the test fails when the value changes, and shows both values:
+
+```txt
+✘ users list › Different from test/__snapshots__/users.test.ts.snap
+```
+
+When the new value is the right one, replace the stored one with [`--updateSnapshot`](/docs/documentation/poku/options/updateSnapshot):
+
+```bash
+npx poku --updateSnapshot test/users.test.ts
+```
+
+### When it passes, fails, and writes
+
+| Snapshot        | Locally              | In CI  | With `--updateSnapshot` |
+| --------------- | -------------------- | ------ | ----------------------- |
+| New name        | Passes and writes it | Fails  | Passes and writes it    |
+| Same value      | Passes               | Passes | Passes                  |
+| Different value | Fails                | Fails  | Passes and replaces it  |
+
+In CI, a new name fails because nobody would commit the file written there. **Poku** considers it CI when the `CI` environment variable is set, unless it's empty, `0`, or `false`.
+
+:::tip
+In a Pull Request, review the `.snap` file as you review the code. A snapshot only shows that a value changed, and it's up to you to decide if the change is right.
+:::
+
+---
+
+## Choosing Names
+
+In a loop, include in the name what changes in each turn:
+
+```ts
+import { assert, test } from 'poku';
+
+const greet = (language) => ({ en: 'Hello', pt: 'Olá' })[language];
+
+for (const language of ['en', 'pt']) {
+  test(() => {
+    assert.snapshot(greet(language), `greeting in ${language}`);
+  });
+}
+```
+
+- Using a name again in the same test file passes with the same value and fails with a different one.
+- Each test file has its own `.snap`, so different files can use the same name. A snapshot taken by a helper goes to the `.snap` of the test file that is running, and one taken in a `Worker` or a child process stays beside the script that it runs. When several of them run the same script at the same time, they can lose each other's new or updated snapshots, so send the values to the test and take the snapshots there. The [hooks of the config file](/docs/documentation/helpers/before-after-each/per-file) run outside of the test files, so a snapshot fails there, while one taken in a hook that a script passes to `poku()` stays beside that script.
+- Changing the title of a test or the order of the tests doesn't affect the snapshots.
+- To rename a snapshot, change its name both in the test and in the `.snap` file.
+
+---
+
+## Choosing Values
+
+A value is stored as the text that any assertion prints for it when it fails. Only this text is compared, so what doesn't show in the `.snap` file isn't tested.
+
+A text of several lines, such as HTML or the output of a command, keeps its lines, unless it's inside an object. What can't be seen in it, such as a color, shows as an escape.
+
+### Values that change on each run
+
+Replace dates, random IDs, and similar values before taking the snapshot:
+
+```ts
+import { randomUUID } from 'node:crypto';
+import { assert, test } from 'poku';
+
+const createUser = (name) => ({
+  id: randomUUID(),
+  name,
+  createdAt: new Date(),
+});
+
+test('creates a user', () => {
+  const user = createUser('Alice');
+
+  assert.snapshot({ ...user, id: 'UUID', createdAt: 'Date' }, 'new user');
+});
+```
+
+The same `.snap` file serves **Node.js**, **Bun**, and **Deno**, so also avoid what each one writes in its own way, such as the message of an error thrown by the engine.
+
+### Values that print empty
+
+:::caution
+An `ArrayBuffer`, a `Blob`, and a `Promise` without `await` don't show what they hold. Neither do `Headers`, `FormData`, `Request`, and `Response` on **Node.js**, and other runtimes print them in their own way. A snapshot of them can pass no matter what is inside.
+:::
+
+Take the snapshot of their content instead:
+
+```ts
+import { assert, test } from 'poku';
+
+const request = () =>
+  new Response('{ "id": 1 }', {
+    headers: { 'content-type': 'application/json' },
+  });
+
+await test(async () => {
+  const response = request();
+
+  assert.snapshot(Object.fromEntries(response.headers), 'response headers');
+  assert.snapshot(await response.json(), 'response body');
+});
+```
+
+### Custom classes
+
+An instance is stored with the name of its class and its own properties, or with what its `toJSON()` returns. Its private fields (`#`) and the getters of the class don't show.
+
+To choose the text yourself, use [`registerSerializer`](/docs/documentation/plugins/serializers) in the test file or in a file that it imports:
+
+```ts
+import { assert, test } from 'poku';
+import { registerSerializer } from 'poku/plugins';
+
+class Money {
+  #cents;
+
+  constructor(cents) {
+    this.#cents = cents;
+  }
+
+  toString() {
+    return `$${(this.#cents / 100).toFixed(2)}`;
+  }
+}
+
+registerSerializer({
+  name: 'money',
+  test: (value) => value instanceof Money,
+  serialize: (value) => `Money(${value})`,
+});
+
+test('sums the cart', () => {
+  assert.snapshot({ total: new Money(1990) }, 'cart total');
+});
+```
+
+```js
+exports[`cart total`] = `{
+  "total": Money($19.90)
+}`;
+```
+
+---
+
+<FAQ title='How to remove snapshots that are no longer used?'>
+
+Delete their entries from the `.snap` file. **Poku** never removes an entry, because it can't tell a snapshot you deleted from one whose test was skipped.
+
+To find them, run all the tests with [`--updateSnapshot`](/docs/documentation/poku/options/updateSnapshot), which lists the names that each test file didn't use, including the ones of skipped tests. A test file that no longer takes any snapshot lists nothing, so delete its `.snap` file by hand.
+
+</FAQ>
+
+<FAQ title='Why does it fail on Deno?'>
+
+By default, **Poku** doesn't give test files the permission to write. Comparing works, but new and updated snapshots need it:
+
+```bash
+deno run npm:poku --denoAllow='read,write,env,run,net'
+```
+
+The other permissions are there because [`--denoAllow`](/docs/documentation/poku/options/deno) replaces the default ones.
+
+With [`--isolation=none`](/docs/documentation/poku/options/isolation), the tests use the permissions of the command itself:
+
+```bash
+deno run --allow-read --allow-write --allow-env npm:poku --isolation=none
+```
+
+</FAQ>
+
+<FAQ title='When is the file read and written?'>
+
+It's read on the first snapshot of the test file and written when the test file ends, even if another assertion fails. A test that mocks `node:fs`, or that changes `process.env.CI` or an item of `process.argv`, has to restore it before that first snapshot, and what changes after it has no effect on the file.
+
+With the default isolation, a test file stopped by [`timeout`](/docs/documentation/poku/options/timeout) or by a signal doesn't write its snapshots, and the next run takes them again.
+
+</FAQ>
+
+<FAQ title='What happens in a retry?'>
+
+Each attempt of [`retry`](/docs/documentation/helpers/retry) can use the same names again, and the values of the last attempt are the ones that count. In a listener created before the `retry`, this only works with `AsyncResource.bind`, as explained in "Failures Outside the Block" on that page.
+
+</FAQ>
+
+<FAQ title='What if the .snap file has a merge conflict?'>
+
+The assertions fail, showing the line of the conflict, and the file isn't changed, not even with `--updateSnapshot`. Resolve the conflict and run the tests again.
+
+</FAQ>
+
+---
+
+## Migrating
+
+To bring snapshots from **Jest**, **Vitest**, **Bun**, **Node.js**, **Deno**, or **Mocha**, see [Migrating Snapshots](/docs/documentation/assert/migrating-snapshots).

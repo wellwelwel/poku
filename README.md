@@ -152,6 +152,10 @@ deno run npm:poku
     <td>🌌 Debug tests by enabling selective runs</td>
   </tr>
   <tr>
+    <td><a href="https://poku.io/docs/documentation/assert/snapshot">assert.snapshot</a></td>
+    <td>📸 Compare values with the ones stored in a file</td>
+  </tr>
+  <tr>
     <td><a href="https://poku.io/docs/documentation/plugins/official/coverage">coverage</a></td>
     <td>☔️ Enable coverage collection</td>
   </tr>

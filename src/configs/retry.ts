@@ -24,7 +24,9 @@ const findScope = (
   return scope;
 };
 
-const findRetry = (origin: RetryScope | undefined): RetryScope | undefined =>
+export const findRetry = (
+  origin: RetryScope | undefined
+): RetryScope | undefined =>
   findScope(origin, ({ attempt }) => attempt !== undefined);
 
 const findAdoption = (
@@ -38,7 +40,7 @@ export const findOpenScope = (
 ): RetryScope | undefined =>
   findScope(origin, (scope) => openScopes.has(scope));
 
-const isWithin = (
+export const isWithin = (
   origin: RetryScope | undefined,
   ancestor: RetryScope | undefined
 ): boolean => findScope(origin, (scope) => scope === ancestor) === ancestor;

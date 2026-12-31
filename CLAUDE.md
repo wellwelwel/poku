@@ -109,6 +109,7 @@ Suites live under `test/` (unit, integration, e2e, compatibility).
 
 - Hooks called directly on a reporter, such as `context.reporter`, run immediately even inside an assertion capture. Captures only hold back the events that Poku itself reports.
 - A `poku()` call made from a plugin's `setup` keeps its reporter and configs for the rest of the outer run. `@pokujs/multi-suite` relies on it, so restoring them after each run is a breaking change.
+- The filter that leaves `.snap` files out of a run is repeated on purpose where test files are listed, and only the extension is shared. A shared function would be loaded by every test process, and whoever takes no snapshot would pay for it.
 
 ## Reflective prompt (non-blocking)
 

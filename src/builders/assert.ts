@@ -12,6 +12,7 @@ import type {
 import { AssertionError } from 'node:assert';
 import { findSerializer, serializerRegistry } from '../configs/serializers.js';
 import { processAssert, processAsyncAssert } from '../services/assert.js';
+import { snapshot } from '../services/snapshot-loader.js';
 
 const checkSerializedIdentity = (
   actual: unknown,
@@ -251,6 +252,7 @@ export const createAssert = (nodeAssert: typeof assert) => {
       ifError,
       fail,
       rejects,
+      snapshot,
     }
   );
 };

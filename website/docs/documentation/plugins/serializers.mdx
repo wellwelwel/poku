@@ -9,10 +9,19 @@ import { History } from '@site/src/components/History';
 
 > registerSerializer(serializer): () => void
 
-Plugins can customize assertion output for objects through `registerSerializer` from `poku/plugins`. The registry is empty by default. Core does not recognize DOM nodes or inspect DOM-specific properties.
+Plugins can customize assertion output for objects through `registerSerializer` from `poku/plugins`. The registry is empty by default. Core does not recognize DOM nodes or inspect DOM-specific properties. [`assert.snapshot`](/docs/documentation/assert/snapshot) stores the output of the same serializers, so changing it changes the snapshots.
 
 <History
   records={[
+    {
+      version: '4.7.0',
+      changes: [
+        <>
+          Throw a <code>TypeError</code> when <code>serialize</code> returns
+          something other than a string.
+        </>,
+      ],
+    },
     {
       version: '4.6.0',
       changes: ['Introduce value serializers for plugins.'],
@@ -45,7 +54,7 @@ Registering an existing name replaces its implementation without changing its po
 
 Register in each process that formats assertions. For process-isolated tests, load the registration from the plugin's child setup module. Dispose when that environment is torn down. A registration in the parent process is not inherited by child processes.
 
-Use the supplied `serializeValue` function to format nested values. It preserves indentation and circular-reference tracking, including references back to the object being formatted. Matcher and formatter exceptions propagate to the caller. Plugins should handle only values they understand and bound the size of their output.
+Use the supplied `serializeValue` function to format nested values. It preserves indentation and circular-reference tracking, including references back to the object being formatted. `serialize` must return a string, and any other result throws a `TypeError`. Matcher and formatter exceptions propagate to the caller. Plugins should handle only values they understand and bound the size of their output.
 
 When `strictEqual` or `notStrictEqual` fails and either operand matches a serializer, Poku skips the native object diff. The reporter formats the original `actual` and `expected` values instead. This also applies to `strict.equal` and `strict.notEqual`, but not to deep comparisons or objects nested inside an unmatched operand.
 

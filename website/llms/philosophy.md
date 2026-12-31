@@ -92,4 +92,4 @@ Poku also does no project-wide bookkeeping before it runs. It looks only at the 
 
 By keeping tests in plain JavaScript, Poku lowers the barrier to writing them. There is no test-only sub-syntax to learn first, so your tests can stay at your current level and grow as you do. That same plainness can feel unfamiliar if you have spent years with hook-driven runners that control ordering for you.
 
-Poku is feature-rich and modular rather than all-in-one. Assertions ship in the core, coverage and framework integration come from official plugins, mocks, spies, and stubs come from third-party tools, and snapshots are on the way.
+Poku is feature-rich and modular rather than all-in-one. Assertions and snapshots ship in the core, coverage and framework integration come from official plugins, and mocks, spies, and stubs come from third-party tools.

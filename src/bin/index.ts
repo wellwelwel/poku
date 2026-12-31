@@ -1,5 +1,5 @@
 #! /usr/bin/env node
-import process, { env, exit } from 'node:process';
+import process, { argv, env, exit } from 'node:process';
 import { GLOBAL, states, VERSION } from '../configs/poku.js';
 import { poku } from '../modules/essentials/poku.js';
 import { envFile } from '../modules/helpers/env.js';
@@ -69,7 +69,7 @@ import { hr, log } from '../services/write.js';
   if (dirs.length === 1) states.isSinglePath = true;
 
   if (hasArg('listFiles')) {
-    const { listFiles } = await import('../modules/helpers/list-files.js');
+    const { listTestFiles } = await import('../services/list-test-files.js');
 
     const files: string[] = [];
 
@@ -77,7 +77,7 @@ import { hr, log } from '../services/write.js';
 
     for (const dir of dirs)
       files.push(
-        ...(await listFiles(dir, {
+        ...(await listTestFiles(dir, {
           filter: toRegExp(filter),
           exclude: toRegExp(exclude),
         }))
@@ -177,6 +177,7 @@ import { hr, log } from '../services/write.js';
     }
   }
 
+  if (argv.includes('-u')) env.POKU_UPDATE_SNAPSHOT = 'true';
   if (typeof testNamePattern === 'string')
     env.POKU_TEST_NAME_PATTERN = testNamePattern;
   if (typeof testSkipPattern === 'string')

@@ -48,6 +48,27 @@ const stripShebang: Plugin = {
   },
 };
 
+const locateSnapshotAssertion = (format: BundleConfig['format']): Plugin => ({
+  name: 'poku-locate-snapshot-assertion',
+  transform(code, moduleId) {
+    if (!normalizePath(moduleId).endsWith('/src/services/snapshot-loader.ts'))
+      return null;
+
+    const located = code.replace(
+      './snapshot-assertion.ts',
+      './snapshot-assertion.cjs'
+    );
+
+    return {
+      code:
+        format === 'cjs'
+          ? located.replace('createRequire(import.meta.url)', 'require')
+          : located,
+      map: null,
+    };
+  },
+});
+
 const stripDocComments: Plugin = {
   name: 'poku-strip-doc-comments',
   renderChunk(code) {
@@ -170,6 +191,7 @@ const buildJavaScript = async () => {
     plugins: [
       versionInject,
       stripShebang,
+      locateSnapshotAssertion('es'),
       createTranspile(),
       collector.plugin,
       stripDocComments,
@@ -195,7 +217,12 @@ const buildJavaScript = async () => {
       'modules/index': './src/modules/index.ts',
       'modules/plugins': './src/modules/plugins.ts',
     },
-    plugins: [versionInject, createTranspile(), stripDocComments],
+    plugins: [
+      versionInject,
+      locateSnapshotAssertion('cjs'),
+      createTranspile(),
+      stripDocComments,
+    ],
     isEntry: isLibraryEntry,
     libraryReachable: collector.libraryReachable,
     libraryDynamicTargets: collector.libraryDynamicTargets,
@@ -203,6 +230,25 @@ const buildJavaScript = async () => {
       exports: 'named',
     },
   });
+};
+
+const buildSnapshotAssertion = async () => {
+  const bundle = await rollup({
+    input: './src/services/snapshot-assertion.ts',
+    plugins: [createTranspile(), stripDocComments],
+    external,
+    onwarn,
+  });
+
+  await bundle.write({
+    file: './lib/modules/snapshot-assertion.cjs',
+    format: 'cjs',
+    exports: 'named',
+    compact: true,
+    sourcemap: false,
+  });
+
+  await bundle.close();
 };
 
 const buildTypeDeclarations = async () => {
@@ -234,4 +280,8 @@ const buildTypeDeclarations = async () => {
   await rm('./lib/modules/_globals.d.cts', { force: true });
 };
 
-await Promise.all([buildJavaScript(), buildTypeDeclarations()]);
+await Promise.all([
+  buildJavaScript(),
+  buildSnapshotAssertion(),
+  buildTypeDeclarations(),
+]);

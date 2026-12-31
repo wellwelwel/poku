@@ -33,5 +33,5 @@ if [[ -n "$doubleCastHits" ]]; then
 fi
 
 tsc --noEmit
-tsc -p test
+tsc -p test --noEmit
 tstyche --root test
