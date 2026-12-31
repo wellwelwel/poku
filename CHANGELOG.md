@@ -1,5 +1,14 @@
 # Changelog
 
+## [4.6.1](https://github.com/wellwelwel/poku/compare/v4.6.0...v4.6.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **assert:** show why a `node:assert` assertion fails ([d226bb3](https://github.com/wellwelwel/poku/commit/d226bb3e6b243eee5f561c4ee27e9e4023b99a7a))
+* **assert:** skip native identity diffs for values handled by serializers ([#1170](https://github.com/wellwelwel/poku/issues/1170)) ([de25dc7](https://github.com/wellwelwel/poku/commit/de25dc7d73972164813eb4df7249085ec13d3ac4))
+* **assert:** stop hiding assertion errors that Poku did not show ([#1167](https://github.com/wellwelwel/poku/issues/1167)) ([d226bb3](https://github.com/wellwelwel/poku/commit/d226bb3e6b243eee5f561c4ee27e9e4023b99a7a))
+
 ## [4.6.0](https://github.com/wellwelwel/poku/compare/v4.5.0...v4.6.0) (2026-12-28)
 
 
