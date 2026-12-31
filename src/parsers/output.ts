@@ -14,10 +14,13 @@ const TODO_MARKER = String(format('●').cyan().bold()).slice(
 );
 
 const proto = Object.prototype;
+const typedArrayPrototype: Uint8Array = Object.getPrototypeOf(
+  Uint8Array.prototype
+);
 const arrayJoin: (
   this: ArrayLike<number | bigint>,
   separator: string
-) => string = Object.getPrototypeOf(Uint8Array.prototype).join;
+) => string = typedArrayPrototype.join;
 const MAX_CONSECUTIVE_TO_JSON_CALLS = 10;
 
 const BYTE_HEX = Array.from(
@@ -70,8 +73,16 @@ const joinTypedArray = (
   if (typeof typed[0] === 'bigint')
     return `${arrayJoin.call(typed, `n${separator}`)}n`;
 
-  if (proto.toString.call(typed).startsWith('[object Float'))
-    return Array.from(typed, (element) => serialize(element)).join(separator);
+  const nativeName: string | undefined = Reflect.get(
+    typedArrayPrototype,
+    Symbol.toStringTag,
+    typed
+  );
+
+  if (nativeName?.startsWith('Float'))
+    return Array.from(typedArrayPrototype.values.call(typed), (element) =>
+      serialize(element)
+    ).join(separator);
 
   return arrayJoin.call(typed, separator);
 };

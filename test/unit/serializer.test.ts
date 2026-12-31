@@ -355,6 +355,17 @@ test('Serializer (negative zero)', () => {
     'Samples [\n  -0\n]',
     'class that extends a typed array'
   );
+  assert.strictEqual(
+    serialize(
+      Object.defineProperties(new Float32Array([-0, 1.5]), {
+        [Symbol.toStringTag]: { value: 'Samples' },
+        [Symbol.iterator]: { value: () => [99].values() },
+        length: { value: 1 },
+      })
+    ),
+    'Float32Array [\n  -0,\n  1.5\n]',
+    'typed array with a tag, an iterator, and a length of its own'
+  );
 });
 
 test('Serializer (invalid Date)', () => {
