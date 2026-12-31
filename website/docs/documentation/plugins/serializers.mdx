@@ -54,7 +54,7 @@ Registering an existing name replaces its implementation without changing its po
 
 Register in each process that formats assertions. For process-isolated tests, load the registration from the plugin's child setup module. Dispose when that environment is torn down. A registration in the parent process is not inherited by child processes.
 
-Use the supplied `serializeValue` function to format nested values. It preserves indentation and circular-reference tracking, including references back to the object being formatted. `serialize` must return a string, and any other result throws a `TypeError`. Other matcher and formatter exceptions propagate to the caller, except while formatting what a `toJSON()` returns: Poku then formats the object itself instead, and they propagate only if it holds the same value. Plugins should handle only values they understand and bound the size of their output.
+Use the supplied `serializeValue` function to format nested values. It preserves indentation and circular-reference tracking, including references back to the object being formatted. `serialize` must return a string, and any other result throws a `TypeError`. Other matcher and formatter exceptions propagate to the caller, except while formatting what a `toJSON()` returns: Poku then formats the object itself instead, which can throw them again. Plugins should handle only values they understand and bound the size of their output.
 
 When `strictEqual` or `notStrictEqual` fails and either operand matches a serializer, Poku skips the native object diff. The reporter formats the original `actual` and `expected` values instead. This also applies to `strict.equal` and `strict.notEqual`, but not to deep comparisons or objects nested inside an unmatched operand.
 
