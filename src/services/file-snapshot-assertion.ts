@@ -7,11 +7,12 @@ import type {
   SnapshotWords,
   StoredText,
 } from '../@types/snapshot.js';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { cwd } from '../configs/cwd.js';
 import { SNAPSHOT_EXTENSION } from '../configs/snapshot-extension.js';
 import { TEST_FILE_PATTERN } from '../configs/test-file-pattern.js';
 import { printLines } from '../parsers/snapshot-text.js';
+import { findLocation } from './file-snapshot-location.js';
 import { openFileStore } from './file-snapshot-store.js';
 import { readStoredText } from './file-snapshot-text.js';
 import { explainRefusal } from './snapshot-access.js';
@@ -45,6 +46,10 @@ const notText = (value: unknown): SnapshotFailure => ({
   reason: `assert.fileSnapshot needs a text, and received ${describeType(value)}. Convert it first, as in JSON.stringify(value, null, 2)`,
 });
 
+const outsideFolder = (path: string): SnapshotFailure => ({
+  reason: `${path} is outside ${cwd}, the folder where Poku runs. Give the file a path inside it, or run Poku from the root of the project`,
+});
+
 const findPathProblem = (location: string): SnapshotFailure | undefined => {
   if (location.endsWith(SNAPSHOT_EXTENSION))
     return {
@@ -55,17 +60,6 @@ const findPathProblem = (location: string): SnapshotFailure | undefined => {
     return {
       reason: `${location} would run as a test. Take ".test." or ".spec." out of its path`,
     };
-};
-
-const findPlace = (
-  { directory }: FileSnapshotStore,
-  path: string
-): SnapshotPlace => {
-  const location = isAbsolute(path)
-    ? relative(cwd, path)
-    : join(directory, path);
-
-  return { name: location, location, path: resolve(cwd, location) };
 };
 
 const trackStored = (
@@ -97,11 +91,16 @@ export const createFileSnapshot = (core: SnapshotCore): AssertFileSnapshot => {
 
     if (!store) return fail('', missingTestFile);
 
-    const place = findPlace(store, path);
-    const { location } = place;
+    const requestedPath = resolve(store.directory, path);
+    const location = findLocation(requestedPath);
+
+    if (location === undefined) return fail('', outsideFolder(requestedPath));
+
     const pathProblem = findPathProblem(location);
 
     if (pathProblem) return fail('', pathProblem);
+
+    const place = { name: location, location, path: requestedPath };
 
     let stored: StoredText;
 

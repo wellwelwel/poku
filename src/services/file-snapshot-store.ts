@@ -1,6 +1,6 @@
 import type { InProcessFile } from '../@types/in-process-file.js';
 import type { FileSnapshotStore, SnapshotCore } from '../@types/snapshot.js';
-import { dirname, relative, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { cwd } from '../configs/cwd.js';
 import { releaseLargeBuffer } from './file-snapshot-text.js';
 import {
@@ -21,7 +21,7 @@ const createFileStore = (
 
   const store: FileSnapshotStore = {
     ...createStore(core, owner),
-    directory: relative(cwd, dirname(testPath)),
+    directory: resolve(cwd, dirname(testPath)),
     save: (changes) => {
       for (const change of changes) {
         const [location, text] = change;

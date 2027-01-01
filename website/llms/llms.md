@@ -88,7 +88,7 @@ test('lists the users', () => {
 
 The second argument of `assert.snapshot` is not an optional message but a required name, unique in the test file, because Poku does not build it from the test title. The value is stored in `__snapshots__/<test file>.snap`, beside the test file, which should be committed. A different value fails until you run `npx poku --updateSnapshot` (`-u`). In CI, a snapshot that is not in the file fails instead of being written. On Deno, writing it needs `--denoAllow='read,write,env,run,net'`. Poku has its own format and does not read the snapshots of other runners: to migrate, give each call a name, delete the old file, run the tests once, and review the new file before committing it.
 
-To store a text in a file of its own, such as HTML, SQL, or generated code, use `assert.fileSnapshot(text, './pages/home.html')`. It follows the same rules, but the path is relative to the test file, the file holds only the text, and any other value has to be converted first, as in `JSON.stringify(value, null, 2)`. A path with `.test.` or `.spec.`, or that ends in `.snap`, is refused.
+To store a text in a file of its own, such as HTML, SQL, or generated code, use `assert.fileSnapshot(text, './pages/home.html')`. It follows the same rules, but the path is relative to the test file, the file holds only the text, and any other value has to be converted first, as in `JSON.stringify(value, null, 2)`. A path that ends outside the folder where Poku runs, has `.test.` or `.spec.`, or ends in `.snap` is refused.
 
 ## Run
 
