@@ -1,12 +1,19 @@
-import type {
-  AssertSnapshot,
-  ProcessAssertionOptions,
-} from '../@types/assert.js';
+import type { ProcessAssertionOptions } from '../@types/assert.js';
 import type { ValueSerializer } from '../@types/serializer.js';
-import type { SnapshotFailure } from '../@types/snapshot.js';
+import type { SnapshotCore, SnapshotFailure } from '../@types/snapshot.js';
 import { AssertionError } from 'node:assert';
 import { peekAssertionCapture } from '../configs/assertion-capture.js';
 import { serializerRegistry } from '../configs/serializers.js';
+
+export const missingTestFile: SnapshotFailure = {
+  reason:
+    'No test file is running to keep it. Take it in a test file, not in a hook of the config file, and await what takes it',
+};
+
+export const unreadableFile = (
+  location: string,
+  problem: string
+): SnapshotFailure => ({ reason: `${location} cannot be read: ${problem}` });
 
 class SnapshotText extends String {}
 
@@ -74,7 +81,7 @@ export const describeFailure = (
 
 export const createFailureError = (
   { reason, values }: SnapshotFailure,
-  stackStartFn: AssertSnapshot
+  stackStartFn: SnapshotCore['stackStartFn']
 ): AssertionError =>
   new AssertionError({
     message: reason,
