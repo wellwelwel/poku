@@ -6,51 +6,17 @@ import type {
   StoredSnapshots,
 } from '../@types/snapshot.js';
 import fs from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { pid } from 'node:process';
-import { cwd } from '../configs/cwd.js';
 import { SNAPSHOT_EXTENSION } from '../configs/snapshot-extension.js';
 import {
   parseSnapshotFile,
   printSnapshotFile,
 } from '../parsers/snapshot-format.js';
 import { explainRefusal, isMissing } from './snapshot-access.js';
+import { findTestPath } from './snapshot-test-file.js';
 
-const {
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} = fs;
-
-const cliPath = join('lib', 'bin', 'index.js');
-
-const isPokuCli = (mainPath: string): boolean => {
-  try {
-    const path = realpathSync(mainPath);
-
-    if (!path.endsWith(cliPath)) return false;
-
-    const manifest = join(path, '..', '..', '..', 'package.json');
-
-    return JSON.parse(readFileSync(manifest, 'utf8')).name === 'poku';
-  } catch {
-    return false;
-  }
-};
-
-export const findTestPath = (
-  { argv }: SnapshotCore,
-  owner: InProcessFile | undefined
-): string | undefined => {
-  if (owner) return resolve(cwd, owner.name);
-
-  const [, mainPath] = argv;
-
-  if (mainPath && !isPokuCli(mainPath)) return mainPath;
-};
+const { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } = fs;
 
 const writeWithFolder = (path: string, content: string): void => {
   try {
