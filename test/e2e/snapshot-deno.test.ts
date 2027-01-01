@@ -64,4 +64,49 @@ await describe('A snapshot that Deno refuses to write', async () => {
   });
 });
 
+await describe('A snapshot that cannot be read', async () => {
+  await it('says how to allow it when Deno refuses', async () => {
+    await project.writeSnapshot('users', contentOf({ total: '1' }));
+
+    const { exitCode, output } = await project.run(
+      `--denoAllow=all --denoDeny=read=${project.directory}/__snapshots__`
+    );
+
+    assert.strictEqual(exitCode, 1, 'Exit code');
+    assert.match(
+      output,
+      new RegExp(
+        `✘ total › ${project.patternOfSnapshot('users')} cannot be read: Deno has no permission to read it\\. .+--denoAllow=read`
+      )
+    );
+  });
+
+  await it('says only the reason when the system refuses', async () => {
+    await project.writeTest(
+      'users',
+      `import fs from 'node:fs';
+
+      const { readFileSync } = fs;
+
+      fs.readFileSync = (path, options) => {
+        if (path.endsWith('.snap'))
+          throw new Deno.errors.PermissionDenied('refused by the system');
+
+        return readFileSync(path, options);
+      };
+      assert.snapshot(1, 'total');`
+    );
+
+    const { exitCode, output } = await project.run();
+
+    assert.strictEqual(exitCode, 1, 'Exit code');
+    assert.match(
+      output,
+      new RegExp(
+        `✘ total › ${project.patternOfSnapshot('users')} cannot be read: refused by the system\n`
+      )
+    );
+  });
+});
+
 await project.remove();

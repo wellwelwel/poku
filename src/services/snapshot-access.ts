@@ -1,8 +1,6 @@
 import type { InProcessFile } from '../@types/in-process-file.js';
 import { getRuntime } from '../parsers/get-runtime.js';
 
-const denoRefusals = ['NotCapable', 'PermissionDenied'];
-
 const denoAdvice = (
   access: 'read' | 'write',
   owner: InProcessFile | undefined
@@ -23,7 +21,7 @@ export const explainRefusal = (
 ): string => {
   if (!(error instanceof Error)) return String(error);
 
-  return denoRefusals.includes(error.name)
+  return error.name === 'NotCapable'
     ? denoAdvice(access, owner)
     : error.message;
 };
