@@ -1,0 +1,147 @@
+---
+sidebar_position: 2
+tags: [assert, assertions, snapshot, snapshots, file, toMatchFileSnapshot]
+---
+
+import { FAQ } from '@site/src/components/FAQ';
+import { History } from '@site/src/components/History';
+
+# 📄 assert.fileSnapshot
+
+> `assert.fileSnapshot(text: string, path: string): void`
+
+Stores a text in a file of its own the first time a test runs, and compares the text with that file from then on. It's also available in `strict`.
+
+<History
+  records={[
+    {
+      version: '4.7.0',
+      changes: [
+        <>
+          Add <code>assert.fileSnapshot</code>.
+        </>,
+      ],
+    },
+  ]}
+/>
+
+The file holds only the text, with the extension of its content, so editors, browsers, and Pull Requests show it as what it is. Use it for HTML, SQL, generated code, the output of a command, or a file that your project publishes and that has to follow the code.
+
+:::tip
+For objects, lists, and short values, prefer [`assert.snapshot`](/docs/documentation/assert/snapshot), which keeps all the snapshots of a test file together.
+:::
+
+## Basic Usage
+
+> `test/home.test.ts`
+
+```ts
+import { assert, test } from 'poku';
+
+const renderHome = (name: string) => `<main>
+  <h1>Welcome, ${name}</h1>
+</main>
+`;
+
+test('renders the home page', () => {
+  assert.fileSnapshot(renderHome('Alice'), './pages/home.html');
+});
+```
+
+The first run passes and writes the text:
+
+> `test/pages/home.html`
+
+```html
+<main>
+  <h1>Welcome, Alice</h1>
+</main>
+```
+
+**Commit this file with the test.** From then on, the test fails when the text changes, and shows both texts:
+
+```txt
+✘ Different from test/pages/home.html
+```
+
+When the new text is the right one, replace the stored one with [`--updateSnapshot`](/docs/documentation/poku/options/updateSnapshot):
+
+```bash
+npx poku --updateSnapshot test/home.test.ts
+```
+
+It passes, fails, and writes [in the same situations as `assert.snapshot`](/docs/documentation/assert/snapshot#when-it-passes-fails-and-writes). In CI, for example, a file that doesn't exist fails instead of being written.
+
+---
+
+## Choosing Paths
+
+- A relative path starts at the folder of the test file, no matter where you run **Poku** or which helper makes the call. Folders that don't exist are created.
+- Using a path again in the same test file passes with the same text and fails with a different one, unless the test changes or removes the stored file in between.
+- Don't share a path between test files. When they store different texts, the last one to finish wins, and the other one fails in the next run.
+- A path with `.test.` or `.spec.` is refused, because the file would run as a test. So is one that ends in `.snap`, which belongs to `assert.snapshot`.
+
+:::caution
+A broad [`filter`](/docs/documentation/poku/options/filter) also matches the stored files and runs them as tests. Leave their folder out with [`exclude`](/docs/documentation/poku/options/exclude):
+
+```bash
+npx poku --filter='unit' --exclude='pages' ./test
+```
+
+:::
+
+---
+
+## Choosing Texts
+
+Only a text is accepted, so convert any other value first. This test keeps a published file up to date, and `--updateSnapshot` generates it again:
+
+```ts
+import { assert, test } from 'poku';
+
+const createManifest = () => ({ name: 'my-app', routes: ['/', '/about'] });
+
+test('the manifest follows the routes', () => {
+  const manifest = JSON.stringify(createManifest(), null, 2);
+
+  assert.fileSnapshot(manifest, '../public/manifest.json');
+});
+```
+
+- The text is stored exactly as you give it, without adding a line break at the end. An editor or a formatter that changes the stored file makes the test fail, so leave its folder out of them.
+- When **Git** converts the line breaks of the file to CRLF, the test still passes. When the text itself has CRLF, the file needs it too, so tell **Git** not to convert it.
+- Replace [what changes on each run](/docs/documentation/assert/snapshot#values-that-change-on-each-run), such as dates and random IDs, before taking the snapshot.
+
+---
+
+<FAQ title='How to remove files that are no longer used?'>
+
+Delete them by hand. **Poku** doesn't list them, because nothing tells a stored text from the other files of your project.
+
+</FAQ>
+
+<FAQ title='Why does it fail on Deno?'>
+
+Comparing works, but by default **Poku** doesn't give test files the permission to write. See [how to allow it](/docs/documentation/poku/options/deno#allow).
+
+</FAQ>
+
+<FAQ title='When is the file read and written?'>
+
+It's read at each call and written when the test file ends, even if another assertion fails. A test that mocks `node:fs` has to restore it before the first `assert.fileSnapshot`.
+
+To write, **Poku** puts a new file in the place of the old one, so nobody reads half of it. That's why an update turns a symbolic link into a file and removes the permission to execute it.
+
+</FAQ>
+
+<FAQ title='What happens in a retry?'>
+
+Each attempt of [`retry`](/docs/documentation/helpers/retry) can use the same paths again, and the texts of the last attempt are the ones that count.
+
+</FAQ>
+
+---
+
+## Migrating
+
+To bring these files from **Vitest**, **Bun**, or **Node.js**, see [Migrating Snapshots](/docs/documentation/assert/migrating-snapshots#snapshots-in-files-of-their-own).

@@ -1,5 +1,5 @@
 ---
-sidebar_position: 2
+sidebar_position: 3
 tags: [migration, snapshot, snapshots, Jest, Vitest, Bun, Deno, Mocha]
 ---
 
@@ -12,7 +12,7 @@ import TabItem from '@theme/TabItem';
 
 1. Run the tests in the current test runner and make sure that every snapshot passes.
 2. Change the calls, giving each one a name that is unique in its test file.
-3. Delete the old snapshot files.
+3. Delete the old snapshot files, except the [ones that hold a single text](#snapshots-in-files-of-their-own).
 4. Run `npx poku` once to write the new ones.
 5. Review the new files and commit them, along with the deletion of the old ones.
 
@@ -137,12 +137,27 @@ Delete `__snapshots__/users.test.js`, in the root of the project. For a library 
 Don't leave the old files behind. **Poku** refuses the ones that have the name of its own, and runs as tests the ones of **Node.js** and **snap-shot-it**, whose names match its default filter.
 :::
 
+## Snapshots in Files of Their Own
+
+These files hold only the text, so the ones of **Vitest** and **Bun** stay as they are, and only the call changes to [`assert.fileSnapshot`](/docs/documentation/assert/file-snapshot):
+
+```diff
+- await expect(renderHome()).toMatchFileSnapshot('./pages/home.html');
++ assert.fileSnapshot(renderHome(), './pages/home.html');
+```
+
+In **Node.js**, `t.assert.fileSnapshot` has the same name, but works in another way:
+
+- Its path starts at the folder where the command runs, and in **Poku** it starts at the folder of the test file.
+- It stores every value as JSON, including texts, which get quotes. **Poku** stores the text as it is, so write these files again with `--updateSnapshot`, unless the test uses `serializers` to keep the text.
+
+**Poku** receives only texts. Convert the other values in the call, with `JSON.stringify(value, null, 2)` for example, and write their files again. In **Node.js**, where that is the default, they stay the same.
+
 ## Other Calls
 
-| Call                                              | In **Poku**                                                                                                                                 |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `toMatchInlineSnapshot`                           | `assert.deepStrictEqual`, with the value in the test itself                                                                                 |
-| `toMatchSnapshot({ id: expect.any(Number) })`     | Replace the values [that change on each run](/docs/documentation/assert/snapshot#values-that-change-on-each-run) before taking the snapshot |
-| `toThrowErrorMatchingSnapshot`                    | `assert.throws`, with the expected message                                                                                                  |
-| `toMatchFileSnapshot` and `t.assert.fileSnapshot` | `assert.strictEqual`, with the content of the file                                                                                          |
-| `addSnapshotSerializer` and other serializers     | [`registerSerializer`](/docs/documentation/plugins/serializers)                                                                             |
+| Call                                          | In **Poku**                                                                                                                                 |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `toMatchInlineSnapshot`                       | `assert.deepStrictEqual`, with the value in the test itself                                                                                 |
+| `toMatchSnapshot({ id: expect.any(Number) })` | Replace the values [that change on each run](/docs/documentation/assert/snapshot#values-that-change-on-each-run) before taking the snapshot |
+| `toThrowErrorMatchingSnapshot`                | `assert.throws`, with the expected message                                                                                                  |
+| `addSnapshotSerializer` and other serializers | [`registerSerializer`](/docs/documentation/plugins/serializers)                                                                             |
