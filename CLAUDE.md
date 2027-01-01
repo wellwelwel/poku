@@ -97,6 +97,7 @@ Suites live under `test/` (unit, integration, e2e, compatibility).
 - **Language**: English is mandatory. Use i18n (`website/i18n/`) only on explicit user request
 - **Punctuation**: Use proper punctuation. Never use any kind of substitute as a crutch
 - **Consistency**: Match the writing style, tone, and structure of the related existing docs
+- **Intentional limits**: Limits that affect the end user should be properly documented
 
 ## Code Style
 
@@ -106,6 +107,8 @@ Suites live under `test/` (unit, integration, e2e, compatibility).
 - NEVER cause side effects on unrelated logic. Keep every change scoped to its intent
 
 ## Intentional Behavior
+
+Intentional limits that only affect the development of Poku should be recorded as instructions in the proper scope, so that nobody goes back to them in the future without a valid reason.
 
 - Hooks called directly on a reporter, such as `context.reporter`, run immediately even inside an assertion capture. Captures only hold back the events that Poku itself reports.
 - A `poku()` call made from a plugin's `setup` keeps its reporter and configs for the rest of the outer run. `@pokujs/multi-suite` relies on it, so restoring them after each run is a breaking change.
@@ -123,6 +126,7 @@ Conventions from widely adopted runners (Jest, Vitest, Node's built-in, etc.) us
 
 ### Tips
 
+- Known limits that only matter for the moment of a Pull Request (for Copilot, users following its progress, etc.) should be mentioned in its description
 - When a change touches more than one responsibility, suggest that the user split it into separate Pull Requests, for cleaner versioning and a better chance of approval
 - Treat a modified existing test as a possible breaking change or regression. Prefer adding new tests, and modify an existing one ONLY when unavoidable (intentional breaking change, wrong test, updated snapshots, and similar cases)
 - When presenting options to the user, ALWAYS include explicit pros and cons for each
