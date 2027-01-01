@@ -6,5 +6,5 @@
 
 # Snapshots in files of their own
 
-- `assert.fileSnapshot` does not keep the text of a call that matched its file, on purpose: keeping it takes more time and memory. When the path is used again, it compares with the file as it is by then, so a test that changes or removes its own stored file decides what the next call finds.
+- Without `--updateSnapshot`, `assert.fileSnapshot` does not keep the text of a call that matched its file, on purpose: keeping it takes more time and memory. When the path is used again, it compares with the file as it is by then, so a test that changes or removes its own stored file decides what the next call finds. With the flag, every text is kept, because a wrong guess would write over a file.
 - The buffer that compares reserves the most that the text can take, on purpose: counting its bytes first is slower with large texts, and what is reserved and not written is not memory in use.
