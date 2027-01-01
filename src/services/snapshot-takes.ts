@@ -1,10 +1,6 @@
 import type { AssertionCaptureState } from '../@types/assertion-capture.js';
 import type { RetryScope } from '../@types/retry.js';
-import type {
-  HeldSnapshotTake,
-  SnapshotStore,
-  SnapshotTake,
-} from '../@types/snapshot.js';
+import type { SnapshotStore } from '../@types/snapshot.js';
 import { peekAssertionCapture } from '../configs/assertion-capture.js';
 import { findRetry, isWithin, retries } from '../configs/retry.js';
 import { saveIfClosed } from './snapshot-lifecycle.js';
@@ -53,45 +49,39 @@ const watchRetries = (
 export const findTaken = (
   { taken, captured }: SnapshotStore,
   name: string
-): SnapshotTake | undefined => {
+): string | undefined => {
   let capture = peekAssertionCapture();
 
   while (capture) {
-    const take = capture.closed ? undefined : captured.get(capture)?.get(name);
+    const value = capture.closed ? undefined : captured.get(capture)?.get(name);
 
-    if (take) return take;
+    if (value !== undefined) return value;
 
     capture = capture.parent;
   }
 
-  return taken.get(name);
+  return taken.get(name)?.value;
 };
 
 export const noteTaken = (
   { captured }: SnapshotStore,
   capture: AssertionCaptureState,
   name: string,
-  unsaved: string | undefined
+  value: string
 ): void => {
-  const takes = captured.get(capture) ?? new Map<string, SnapshotTake>();
+  const values = captured.get(capture) ?? new Map<string, string>();
 
-  captured.set(capture, takes.set(name, { unsaved }));
+  captured.set(capture, values.set(name, value));
 };
-
-const startTake = (unsaved: string | undefined): HeldSnapshotTake => ({
-  unsaved,
-  holders: new Set(),
-});
 
 export const keepTaken = (
   store: SnapshotStore,
   name: string,
-  unsaved: string | undefined
+  value: string
 ): void => {
   const { taken } = store;
   const holder = findRetry(retries.tracker?.storage.getStore());
-  const knownTake = taken.get(name) ?? startTake(unsaved);
-  const take = knownTake.unsaved === unsaved ? knownTake : startTake(unsaved);
+  const take = taken.get(name) ?? { value, holders: new Set() };
 
   watchRetries(store, holder);
   take.holders.add(holder);

@@ -41,10 +41,7 @@ export type StoredText = {
 };
 
 export type SnapshotTake = {
-  unsaved: string | undefined;
-};
-
-export type HeldSnapshotTake = SnapshotTake & {
+  value: string;
   holders: Set<RetryScope | undefined>;
 };
 
@@ -55,18 +52,18 @@ export type SnapshotStore = {
   mode: SnapshotMode;
   isOpen: boolean;
   stored: Map<string, string>;
-  taken: Map<string, HeldSnapshotTake>;
-  captured: WeakMap<AssertionCaptureState, Map<string, SnapshotTake>>;
+  taken: Map<string, SnapshotTake>;
+  captured: WeakMap<AssertionCaptureState, Map<string, string>>;
   watched: WeakSet<RetryScope>;
   save: (changes: SnapshotChange[]) => void;
   onClose: () => void;
 };
 
-export type NamedSnapshotStore = SnapshotStore & {
-  path: string;
-  location: string;
-  problem: string | undefined;
-};
+export type NamedSnapshotStore = SnapshotStore &
+  StoredSnapshots & {
+    path: string;
+    location: string;
+  };
 
 export type FileSnapshotStore = SnapshotStore & {
   directory: string;

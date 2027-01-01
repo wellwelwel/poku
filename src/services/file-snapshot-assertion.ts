@@ -75,11 +75,14 @@ const trackStored = (
 ): StoredText => {
   const stored = readStoredText(path, text);
 
-  if (stored.isSame) return stored;
-  if (stored.text === undefined) store.stored.delete(name);
-  else store.stored.set(name, stored.text);
+  if (stored.isSame && store.mode !== 'all') return stored;
 
-  return stored;
+  const storedText = stored.isSame ? text : stored.text;
+
+  if (storedText === undefined) store.stored.delete(name);
+  else store.stored.set(name, storedText);
+
+  return { isSame: stored.isSame, text: storedText };
 };
 
 export const createFileSnapshot = (core: SnapshotCore): AssertFileSnapshot => {
