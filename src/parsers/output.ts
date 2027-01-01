@@ -22,6 +22,7 @@ const typedArrayJoin: (
   separator: string
 ) => string = typedArrayPrototype.join;
 const MAX_CONSECUTIVE_TO_JSON_CALLS = 10;
+const MAX_FAILED_TO_JSON_CALLS = 10;
 
 const BYTE_HEX = Array.from(
   { length: 256 },
@@ -29,6 +30,7 @@ const BYTE_HEX = Array.from(
 );
 
 let invalidResultErrors: WeakSet<object> | undefined;
+let failedToJSONCalls: WeakMap<Set<object>, Map<object, number>> | undefined;
 
 const indent = (depth: number): string => INDENTS[depth] ?? '  '.repeat(depth);
 
@@ -113,6 +115,18 @@ const isInvalidResultError = (error: unknown): boolean =>
   typeof error === 'object' &&
   error !== null &&
   invalidResultErrors.has(error);
+
+const countFailedToJSONCalls = (seen: Set<object>, value: object): number =>
+  failedToJSONCalls?.get(seen)?.get(value) ?? 0;
+
+const addFailedToJSONCall = (seen: Set<object>, value: object): void => {
+  failedToJSONCalls ??= new WeakMap();
+
+  const counts = failedToJSONCalls.get(seen) ?? new Map<object, number>();
+
+  counts.set(value, (counts.get(value) ?? 0) + 1);
+  failedToJSONCalls.set(seen, counts);
+};
 
 const serializeObject = (
   value: object,
@@ -289,7 +303,8 @@ const serializeObject = (
 
   if (
     typeof toJSON === 'function' &&
-    toJSONCalls < MAX_CONSECUTIVE_TO_JSON_CALLS
+    toJSONCalls < MAX_CONSECUTIVE_TO_JSON_CALLS &&
+    countFailedToJSONCalls(seen, value) < MAX_FAILED_TO_JSON_CALLS
   ) {
     seen.add(value);
 
@@ -300,6 +315,8 @@ const serializeObject = (
         return serialize(replaced, seen, depth, toJSONCalls + 1);
     } catch (error) {
       if (isInvalidResultError(error)) throw error;
+
+      addFailedToJSONCall(seen, value);
     } finally {
       seen.delete(value);
     }

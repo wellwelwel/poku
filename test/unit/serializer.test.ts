@@ -460,6 +460,127 @@ test('Serializer (error while printing what toJSON returns)', () => {
   assert.strictEqual(calls, levels, 'calls each nested toJSON only once');
 });
 
+test('Serializer (nested objects with a toJSON result that fails)', () => {
+  const calls = [0, 0, 0, 0, 0];
+
+  class Category {
+    #level: number;
+    child?: Category;
+    constructor(level: number, child?: Category) {
+      this.#level = level;
+      this.child = child;
+    }
+    toJSON() {
+      calls[this.#level]++;
+      return {
+        ...this,
+        get total() {
+          throw new Error('not ready');
+        },
+      };
+    }
+  }
+
+  const value = new Category(
+    0,
+    new Category(1, new Category(2, new Category(3, new Category(4))))
+  );
+  const text = serialize(value);
+
+  assert.strictEqual(
+    text,
+    'Category {\n  "child": Category {\n    "child": Category {\n      "child": Category {\n        "child": Category {\n          "child": undefined\n        }\n      }\n    }\n  }\n}',
+    'prints the objects themselves'
+  );
+  assert.strictEqual(
+    Math.max(...calls),
+    10,
+    'stops calling the toJSON of the same object after ten calls'
+  );
+});
+
+test('Serializer (object whose toJSON result fails only the first time)', () => {
+  class Order {
+    #name: string;
+    #price = {
+      get total() {
+        throw new Error('not ready');
+      },
+    };
+    constructor(name: string) {
+      this.#name = name;
+    }
+    toJSON() {
+      return { name: this.#name, price: this.#price };
+    }
+  }
+
+  const left = new Order('left');
+  const right = new Order('right');
+
+  assert.notStrictEqual(
+    serialize([left, left]),
+    serialize([right, right]),
+    'prints which object it is the second time'
+  );
+});
+
+test('Serializer (toJSON result with nine values that fail)', () => {
+  class Report {
+    #totals = Array.from({ length: 9 }, () => ({
+      get total() {
+        throw new Error('not ready');
+      },
+    }));
+    toJSON() {
+      return [...this.#totals];
+    }
+  }
+
+  const report = new Report();
+
+  assert.strictEqual(
+    serialize(Array.from({ length: 10 }, () => report)),
+    `[\n${'  Report {},\n'.repeat(9)}  [\n${'    [Circular],\n'.repeat(8)}    [Circular]\n  ]\n]`,
+    'prints the result the tenth time'
+  );
+});
+
+test('Serializer (toJSON result that fails ten times in another print)', () => {
+  let isReady = false;
+
+  class Report {
+    toJSON() {
+      if (isReady) return 'ready';
+      return {
+        get total() {
+          throw new Error('not ready');
+        },
+      };
+    }
+  }
+
+  const report = new Report();
+  const printAgain = {
+    toJSON() {
+      isReady = true;
+      return [serialize(report)];
+    },
+  };
+  const reports = Array.from({ length: 10 }, () => report);
+
+  assert.strictEqual(
+    serialize([...reports, printAgain, report]),
+    `[\n${'  Report {},\n'.repeat(10)}  [\n    "\\"ready\\""\n  ],\n  Report {}\n]`,
+    'a print inside another one counts on its own'
+  );
+  assert.strictEqual(
+    serialize(report),
+    '"ready"',
+    'the next print starts counting again'
+  );
+});
+
 test('Serializer (toJSON that throws what is not an error)', () => {
   const { proxy: revoked, revoke } = Proxy.revocable({}, {});
   const cases: [name: string, thrown: unknown][] = [
