@@ -15,6 +15,9 @@ const denoAdvice = (
       : `Allow it with --denoAllow=read,write,env,run,net, or with --allow-${access} when Deno runs the file directly`
   }`;
 
+export const isMissing = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === 'ENOENT';
+
 export const explainRefusal = (
   error: unknown,
   access: 'read' | 'write',

@@ -7,14 +7,13 @@ import type {
 import fs from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { pid } from 'node:process';
-import { threadId } from 'node:worker_threads';
 import { cwd } from '../configs/cwd.js';
 import { SNAPSHOT_EXTENSION } from '../configs/snapshot-extension.js';
 import {
   parseSnapshotFile,
   printSnapshotFile,
 } from '../parsers/snapshot-format.js';
-import { explainRefusal } from './snapshot-access.js';
+import { explainRefusal, isMissing } from './snapshot-access.js';
 
 const {
   mkdirSync,
@@ -52,11 +51,23 @@ const findTestPath = (
   if (mainPath && !isPokuCli(mainPath)) return mainPath;
 };
 
+const writeWithFolder = (path: string, content: string): void => {
+  try {
+    writeFileSync(path, content);
+  } catch (error) {
+    if (!isMissing(error)) throw error;
+
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
+  }
+};
+
 const replaceFile = (path: string, content: string): void => {
-  const temporaryPath = `${path}.${pid}-${threadId}${SNAPSHOT_EXTENSION}`;
+  const unique = Math.random().toString(36).slice(2);
+  const temporaryPath = `${path}.${pid}-${unique}${SNAPSHOT_EXTENSION}`;
 
   try {
-    writeFileSync(temporaryPath, content);
+    writeWithFolder(temporaryPath, content);
     renameSync(temporaryPath, path);
   } catch (error) {
     rmSync(temporaryPath, { force: true });
@@ -90,12 +101,11 @@ export const readStored = (
       problem: undefined,
     };
   } catch (error) {
-    const isMissing =
-      error instanceof Error && 'code' in error && error.code === 'ENOENT';
-
     return {
       stored: new Map(),
-      problem: isMissing ? undefined : explainRefusal(error, 'read', owner),
+      problem: isMissing(error)
+        ? undefined
+        : explainRefusal(error, 'read', owner),
     };
   }
 };
@@ -108,6 +118,5 @@ export const writeChanges = (
 
   if (problem) throw new Error(problem);
 
-  mkdirSync(dirname(path), { recursive: true });
   replaceFile(path, printSnapshotFile(new Map([...stored, ...changes])));
 };
