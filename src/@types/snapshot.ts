@@ -1,4 +1,8 @@
-import type { AssertSnapshot, ProcessAssertionOptions } from './assert.js';
+import type {
+  AssertFileSnapshot,
+  AssertSnapshot,
+  ProcessAssertionOptions,
+} from './assert.js';
 import type { AssertionCaptureState } from './assertion-capture.js';
 import type { InProcessFile } from './in-process-file.js';
 import type { Global } from './poku.js';
@@ -23,7 +27,7 @@ export type SnapshotCore = {
   argv: string[];
   env: NodeJS.ProcessEnv;
   hasOnly: boolean;
-  stackStartFn: AssertSnapshot;
+  stackStartFn: AssertSnapshot | AssertFileSnapshot;
 };
 
 export type StoredSnapshots = {
@@ -62,6 +66,10 @@ export type NamedSnapshotStore = SnapshotStore & {
   path: string;
   location: string;
   problem: string | undefined;
+};
+
+export type FileSnapshotStore = SnapshotStore & {
+  directory: string;
 };
 
 export type SnapshotPlace = {

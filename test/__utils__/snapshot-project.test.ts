@@ -52,6 +52,9 @@ export const createSnapshotProject = async (
 ) => {
   const directory = `test/__fixtures__/.temp/snapshot-${name}`;
   const locate = (file: string) => `__snapshots__/${file}.test.${ext}.snap`;
+  const patternOf = (path: string) =>
+    escapeRegExp(normalize(`${directory}/${path}`));
+  const read = (path: string) => readIfPresent(`${directory}/${path}`);
 
   const write = async (path: string, content: string) => {
     const target = `${directory}/${path}`;
@@ -67,15 +70,15 @@ export const createSnapshotProject = async (
 
   return {
     directory,
-    patternOfSnapshot: (file: string) =>
-      escapeRegExp(normalize(`${directory}/${locate(file)}`)),
+    patternOf,
+    patternOfSnapshot: (file: string) => patternOf(locate(file)),
     write,
+    read,
     writeTest: (file: string, body: string) =>
       write(`${file}.test.${ext}`, `${imports}\n${body}`),
     writeSnapshot: (file: string, content: string) =>
       write(locate(file), content),
-    readSnapshot: (file: string) =>
-      readIfPresent(`${directory}/${locate(file)}`),
+    readSnapshot: (file: string) => read(locate(file)),
     run: async (options = '', env: Record<string, string> = {}) => {
       const { exitCode, stdout, stderr } = await inspectPoku(
         `${directory} --debug ${isDenoAllowedToWrite ? '--denoAllow=all' : ''} ${options}`,

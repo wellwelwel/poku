@@ -54,15 +54,15 @@ const locateSnapshotAssertion = (format: BundleConfig['format']): Plugin => ({
     if (!normalizePath(moduleId).endsWith('/src/services/snapshot-loader.ts'))
       return null;
 
-    const located = code.replace(
-      './snapshot-assertion.ts',
-      './snapshot-assertion.cjs'
+    const located = code.replaceAll(
+      'snapshot-assertion.ts',
+      'snapshot-assertion.cjs'
     );
 
     return {
       code:
         format === 'cjs'
-          ? located.replace('createRequire(import.meta.url)', 'require')
+          ? located.replaceAll('createRequire(import.meta.url)', 'require')
           : located,
       map: null,
     };
@@ -232,16 +232,16 @@ const buildJavaScript = async () => {
   });
 };
 
-const buildSnapshotAssertion = async () => {
+const buildSnapshotAssertion = async (name: string) => {
   const bundle = await rollup({
-    input: './src/services/snapshot-assertion.ts',
+    input: `./src/services/${name}.ts`,
     plugins: [createTranspile(), stripDocComments],
     external,
     onwarn,
   });
 
   await bundle.write({
-    file: './lib/modules/snapshot-assertion.cjs',
+    file: `./lib/modules/${name}.cjs`,
     format: 'cjs',
     exports: 'named',
     compact: true,
@@ -282,6 +282,7 @@ const buildTypeDeclarations = async () => {
 
 await Promise.all([
   buildJavaScript(),
-  buildSnapshotAssertion(),
+  buildSnapshotAssertion('snapshot-assertion'),
+  buildSnapshotAssertion('file-snapshot-assertion'),
   buildTypeDeclarations(),
 ]);

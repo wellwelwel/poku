@@ -3,6 +3,7 @@ import { stat as fsStat, readdir } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { env } from 'node:process';
 import { states } from '../../configs/poku.js';
+import { TEST_FILE_PATTERN } from '../../configs/test-file-pattern.js';
 import { envToRegExp } from '../../parsers/escape-regexp.js';
 
 const regex = {
@@ -10,7 +11,6 @@ const regex = {
   pathLevel: /(\.\.(\/|\\|$))+/g,
   unusualChars: /[<>|^?*]+/g,
   absolutePath: /^[/\\]/,
-  defaultFilter: /\.(test|spec)\./i,
 } as const;
 
 export const sanitizePath = (input: string, ensureTarget?: boolean): string => {
@@ -94,7 +94,7 @@ export const getAllFiles = (
 ): Promise<Set<string>> => {
   const filter: RegExp =
     envFilter ??
-    (configs?.filter instanceof RegExp ? configs.filter : regex.defaultFilter);
+    (configs?.filter instanceof RegExp ? configs.filter : TEST_FILE_PATTERN);
 
   const exclude: RegExp[] | undefined = configs?.exclude
     ? Array.isArray(configs.exclude)
