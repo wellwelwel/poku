@@ -3,12 +3,13 @@ import type { FileSnapshotStore, SnapshotCore } from '../@types/snapshot.js';
 import { dirname, relative, resolve } from 'node:path';
 import { cwd } from '../configs/cwd.js';
 import { releaseLargeBuffer } from './file-snapshot-text.js';
-import { findTestPath, replaceFile } from './snapshot-file.js';
+import { replaceFile } from './snapshot-file.js';
 import {
   createStore,
   createStoreOpener,
   saveTo,
 } from './snapshot-lifecycle.js';
+import { findTestPath } from './snapshot-test-file.js';
 
 const createFileStore = (
   core: SnapshotCore,
