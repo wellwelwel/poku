@@ -1,4 +1,4 @@
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import {
   ext,
   inspectPoku,
@@ -94,35 +94,6 @@ await describe('A snapshot file', async () => {
       assert.strictEqual(output.match(/✔ total/g)?.length, 1, 'One file ran');
       assert.match(output, new RegExp(`copies: ${copies}\\n`));
     });
-
-  await it('is not a test while it is being written', async () => {
-    const stopped = await createSnapshotProject('discovery-stopped');
-
-    await stopped.writeTest(
-      'users',
-      `import fs from 'node:fs';
-
-      fs.renameSync = () => {};
-      assert.snapshot(1, 'total');`
-    );
-    await stopped.run();
-
-    const leftBehind = await readdir(`${stopped.directory}/__snapshots__`);
-    const outputs = [
-      await stopped.run(),
-      await stopped.run('--filter=users'),
-      await stopped.run('--filter=.snap'),
-    ].map(({ output }) => output.match(/(PASS|FAIL) › \d/g));
-
-    await stopped.remove();
-
-    assert.strictEqual(leftBehind.length, 1, 'The file needs to be there');
-    assert.deepStrictEqual(outputs, [
-      ['PASS › 1', 'FAIL › 0'],
-      ['PASS › 1', 'FAIL › 0'],
-      null,
-    ]);
-  });
 
   await it('is not listed among the test files', async () => {
     const { stdout } = await inspectPoku(

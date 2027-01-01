@@ -1,4 +1,4 @@
-import { readdir, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import { ext } from '../__utils__/capture-cli.test.js';
 import {
   contentOf,
@@ -7,7 +7,6 @@ import {
 import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
 import { it } from '../../src/modules/helpers/it.js';
-import { isWindows } from '../../src/parsers/os.js';
 
 const project = await createSnapshotProject('writing');
 
@@ -157,63 +156,6 @@ for (const isolation of ['process', 'none']) {
       assert.match(output, /✘ Snapshots not written to .+: Line 5: .+ Fix it/);
       assert.strictEqual(await project.readSnapshot('users'), damaged);
     });
-
-    await it('leaves nothing behind when the file cannot be replaced', async () => {
-      const content = contentOf({ total: '1' });
-
-      await project.remove();
-      await project.writeTest(
-        'users',
-        `import fs from 'node:fs';
-
-        fs.renameSync = () => {
-          throw new Error('the file is busy');
-        };
-        assert.snapshot(2, 'new');`
-      );
-      await project.writeSnapshot('users', content);
-
-      const { exitCode, output } = await project.run(options);
-
-      assert.strictEqual(exitCode, 1, 'Exit code');
-      assert.match(output, /✘ Snapshots not written to .+: the file is busy/);
-      assert.strictEqual(await project.readSnapshot('users'), content);
-      assert.deepStrictEqual(
-        await readdir(`${project.directory}/__snapshots__`),
-        [`users.test.${ext}.snap`]
-      );
-    });
-
-    if (!isWindows)
-      await it('never cuts the file under who is reading it', async () => {
-        const content = contentOf({ total: '1' });
-
-        await project.remove();
-        await project.writeTest(
-          'users',
-          `import { openSync, readFileSync } from 'node:fs';
-
-          const path = '${project.directory}/__snapshots__/users.test.${ext}.snap';
-          const openFile = openSync(path, 'r');
-
-          assert.snapshot(2, 'new');
-          process.on('exit', () => {
-            const isWritten = readFileSync(path, 'utf8').includes('new');
-
-            console.log('replaced', isWritten);
-            console.log('read', JSON.stringify(readFileSync(openFile, 'utf8')));
-          });`
-        );
-        await project.writeSnapshot('users', content);
-
-        const { output } = await project.run(options);
-
-        assert.match(output, /replaced true/);
-        assert.strictEqual(
-          output.match(/read (".*")/)?.[1],
-          JSON.stringify(content)
-        );
-      });
 
     await it('includes a capture reported while the process exits', async () => {
       await project.remove();

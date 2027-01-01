@@ -78,7 +78,7 @@ It passes, fails, and writes [in the same situations as `assert.snapshot`](/docs
 
 - A relative path starts at the folder of the test file, no matter where you run **Poku** or which helper makes the call. Folders that don't exist are created.
 - Using a path again in the same test file passes with the same text and fails with a different one. Without `--updateSnapshot`, this holds only while the test doesn't change or remove the stored file in between.
-- Don't share a path between test files. When they store different texts, the last one to finish wins, and the other one fails in the next run.
+- Don't share a path between test files or workers. One can read what another has only begun to write, and fail. When they store different texts, at least one of them fails in the next run.
 - A path with `.test.` or `.spec.` is refused, because the file would run as a test. So is one that ends in `.snap`, which belongs to `assert.snapshot`.
 
 :::caution
@@ -130,7 +130,7 @@ Comparing works, but by default **Poku** doesn't give test files the permission 
 
 It's read at each call and written when the test file ends, even if another assertion fails. A test that mocks `node:fs` has to restore it before the first `assert.fileSnapshot`.
 
-To write, **Poku** puts a new file in the place of the old one, so nobody reads half of it. That's why an update turns a symbolic link into a file and removes the permission to execute it.
+If the process is killed or the disk fills up during the writing, the file is left incomplete. Write it again with `--updateSnapshot`.
 
 </FAQ>
 
