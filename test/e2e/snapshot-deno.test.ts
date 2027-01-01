@@ -1,4 +1,8 @@
-import { createSnapshotProject } from '../__utils__/snapshot-project.test.js';
+import { ext } from '../__utils__/capture-cli.test.js';
+import {
+  contentOf,
+  createSnapshotProject,
+} from '../__utils__/snapshot-project.test.js';
 import { GLOBAL } from '../../src/configs/poku.js';
 import { assert } from '../../src/modules/essentials/assert.js';
 import { describe } from '../../src/modules/helpers/describe.js';
@@ -42,6 +46,20 @@ await describe('A snapshot that Deno refuses to write', async () => {
     assert.match(
       (await project.readSnapshot('users')) ?? '',
       /exports\[`total`\] = `1`;/
+    );
+  });
+
+  await it('is updated with the permission for only its file', async () => {
+    await project.writeSnapshot('users', contentOf({ total: '2' }));
+
+    const { exitCode } = await project.run(
+      `--updateSnapshot --denoAllow=read,env,run,net,write=${project.directory}/__snapshots__/users.test.${ext}.snap`
+    );
+
+    assert.strictEqual(exitCode, 0, 'Exit code');
+    assert.strictEqual(
+      await project.readSnapshot('users'),
+      contentOf({ total: '1' })
     );
   });
 });

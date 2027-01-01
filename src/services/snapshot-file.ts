@@ -7,67 +7,16 @@ import type {
 } from '../@types/snapshot.js';
 import fs from 'node:fs';
 import { basename, dirname, join } from 'node:path';
-import { pid } from 'node:process';
 import { SNAPSHOT_EXTENSION } from '../configs/snapshot-extension.js';
 import {
   parseSnapshotFile,
   printSnapshotFile,
 } from '../parsers/snapshot-format.js';
-import {
-  explainRefusal,
-  isAlreadyThere,
-  isMissing,
-} from './snapshot-access.js';
+import { explainRefusal, isMissing } from './snapshot-access.js';
 import { findTestPath } from './snapshot-test-file.js';
+import { writeText } from './snapshot-writing.js';
 
-const { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } = fs;
-
-const createTemporaryFile = (path: string, content: string): string => {
-  let index = 0;
-
-  while (true) {
-    const temporaryPath = `${path}.${pid}-${index}${SNAPSHOT_EXTENSION}`;
-
-    try {
-      writeFileSync(temporaryPath, content, { flag: 'wx' });
-
-      return temporaryPath;
-    } catch (error) {
-      if (isAlreadyThere(error)) {
-        index++;
-        continue;
-      }
-
-      if (!isMissing(error)) rmSync(temporaryPath, { force: true });
-
-      throw error;
-    }
-  }
-};
-
-const createWithFolder = (path: string, content: string): string => {
-  try {
-    return createTemporaryFile(path, content);
-  } catch (error) {
-    if (!isMissing(error)) throw error;
-
-    mkdirSync(dirname(path), { recursive: true });
-
-    return createTemporaryFile(path, content);
-  }
-};
-
-export const replaceFile = (path: string, content: string): void => {
-  const temporaryPath = createWithFolder(path, content);
-
-  try {
-    renameSync(temporaryPath, path);
-  } catch (error) {
-    rmSync(temporaryPath, { force: true });
-
-    throw error;
-  }
-};
+const { readFileSync } = fs;
 
 export const findSnapshotPath = (
   core: SnapshotCore,
@@ -111,5 +60,5 @@ export const writeChanges = (
 
   if (problem) throw new Error(problem);
 
-  replaceFile(path, printSnapshotFile(new Map([...stored, ...changes])));
+  writeText(path, printSnapshotFile(new Map([...stored, ...changes])));
 };

@@ -116,7 +116,7 @@ for (const language of ['en', 'pt']) {
 ```
 
 - Using a name again in the same test file passes with the same value and fails with a different one.
-- Each test file has its own `.snap`, so different files can use the same name. A snapshot taken by a helper goes to the `.snap` of the test file that is running, and one taken in a `Worker` or a child process stays beside the script that it runs. When several of them run the same script at the same time, they can lose each other's new or updated snapshots, so send the values to the test and take the snapshots there. The [hooks of the config file](/docs/documentation/helpers/before-after-each/per-file) run outside of the test files, so a snapshot fails there, while one taken in a hook that a script passes to `poku()` stays beside that script.
+- Each test file has its own `.snap`, so different files can use the same name. A snapshot taken by a helper goes to the `.snap` of the test file that is running, and one taken in a `Worker` or a child process stays beside the script that it runs. When several of them run the same script at the same time, they can lose each other's new or updated snapshots or damage the `.snap` file, which then has to be deleted and written again, so send the values to the test and take the snapshots there. The [hooks of the config file](/docs/documentation/helpers/before-after-each/per-file) run outside of the test files, so a snapshot fails there, while one taken in a hook that a script passes to `poku()` stays beside that script.
 - Changing the title of a test or the order of the tests doesn't affect the snapshots.
 - To rename a snapshot, change its name both in the test and in the `.snap` file.
 
@@ -251,6 +251,8 @@ deno run --allow-read --allow-write --allow-env npm:poku --isolation=none
 It's read on the first snapshot of the test file and written when the test file ends, even if another assertion fails. A test that mocks `node:fs`, or that changes `process.env.CI` or an item of `process.argv`, has to restore it before that first snapshot, and what changes after it has no effect on the file.
 
 With the default isolation, a test file stopped by [`timeout`](/docs/documentation/poku/options/timeout) or by a signal doesn't write its snapshots, and the next run takes them again.
+
+If the process is killed or the disk fills up during the writing, the `.snap` file is left incomplete. Restore it from **Git** or delete it, and run the tests again.
 
 </FAQ>
 

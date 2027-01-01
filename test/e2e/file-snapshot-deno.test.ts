@@ -42,6 +42,17 @@ await describe('A file that Deno refuses to write', async () => {
     assert.strictEqual(comparing.exitCode, 0, 'Comparing');
     assert.strictEqual(await project.read(page), 'home');
   });
+
+  await it('is updated with the permission for only that file', async () => {
+    await project.write(page, 'old');
+
+    const { exitCode } = await project.run(
+      `--updateSnapshot --denoAllow=read,env,run,net,write=${project.directory}/${page}`
+    );
+
+    assert.strictEqual(exitCode, 0, 'Exit code');
+    assert.strictEqual(await project.read(page), 'home');
+  });
 });
 
 await project.remove();

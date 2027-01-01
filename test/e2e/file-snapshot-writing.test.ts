@@ -1,4 +1,3 @@
-import { readdir } from 'node:fs/promises';
 import { ext } from '../__utils__/capture-cli.test.js';
 import { createSnapshotProject } from '../__utils__/snapshot-project.test.js';
 import { assert } from '../../src/modules/essentials/assert.js';
@@ -51,7 +50,7 @@ for (const isolation of ['process', 'none']) {
         assert.fileSnapshot('old', './pages/stored.html');
         Object.assign(fs, { closeSync, openSync, readSync });
 
-        fs.mkdirSync = fs.renameSync = fs.writeFileSync = () => 'mocked';
+        fs.mkdirSync = fs.writeFileSync = () => 'mocked';
         assert.fileSnapshot('second', './others/second.html');`
       );
 
@@ -64,12 +63,12 @@ for (const isolation of ['process', 'none']) {
       const { exitCode, output } = await runBody(
         `import fs from 'node:fs';
 
-        const { renameSync } = fs;
+        const { writeFileSync } = fs;
 
-        fs.renameSync = (from, to) => {
-          if (to.endsWith('stored.html')) throw new Error('the file is busy');
+        fs.writeFileSync = (path, text) => {
+          if (path.endsWith('stored.html')) throw new Error('the file is busy');
 
-          renameSync(from, to);
+          writeFileSync(path, text);
         };
 
         assert.fileSnapshot('new', './pages/stored.html');
@@ -85,33 +84,7 @@ for (const isolation of ['process', 'none']) {
         )
       );
       assert.strictEqual(await project.read('pages/stored.html'), 'old');
-      assert.deepStrictEqual(
-        (await readdir(`${project.directory}/pages`)).sort(),
-        ['other.html', 'stored.html'],
-        'Nothing is left behind'
-      );
-    });
-
-    await it('leaves nothing behind when it stops in the middle', async () => {
-      const { exitCode, output } = await runBody(
-        `import fs from 'node:fs';
-
-        const { writeFileSync } = fs;
-
-        fs.writeFileSync = (path, text, options) => {
-          writeFileSync(path, text.slice(0, 1), options);
-
-          throw new Error('the disk is full');
-        };
-
-        assert.fileSnapshot('first', './pages/first.html');`
-      );
-
-      assert.strictEqual(exitCode, 1, 'Exit code');
-      assert.match(output, /✘ Snapshots not written to .+: the disk is full/);
-      assert.deepStrictEqual(await readdir(`${project.directory}/pages`), [
-        'stored.html',
-      ]);
+      assert.strictEqual(await project.read('pages/other.html'), 'other');
     });
 
     await it('goes to the folder of the test file that is running', async () => {
