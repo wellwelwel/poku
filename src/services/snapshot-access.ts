@@ -1,5 +1,4 @@
 import type { InProcessFile } from '../@types/in-process-file.js';
-import type { SnapshotStore } from '../@types/snapshot.js';
 import { dirname } from 'node:path';
 import { getRuntime } from '../parsers/get-runtime.js';
 
@@ -30,10 +29,10 @@ export const explainRefusal = (
     : error.message;
 };
 
-export const findWriteRefusal = ({
-  path,
-  owner,
-}: SnapshotStore): string | undefined => {
+export const findWriteRefusal = (
+  path: string,
+  owner: InProcessFile | undefined
+): string | undefined => {
   if (getRuntime() !== 'deno') return;
 
   const { state } = Deno.permissions.querySync({

@@ -1,7 +1,8 @@
 import type { InProcessFile } from '../@types/in-process-file.js';
 import type {
+  NamedSnapshotStore,
+  SnapshotChange,
   SnapshotCore,
-  SnapshotStore,
   StoredSnapshots,
 } from '../@types/snapshot.js';
 import fs from 'node:fs';
@@ -40,7 +41,7 @@ const isPokuCli = (mainPath: string): boolean => {
   }
 };
 
-const findTestPath = (
+export const findTestPath = (
   { argv }: SnapshotCore,
   owner: InProcessFile | undefined
 ): string | undefined => {
@@ -62,7 +63,7 @@ const writeWithFolder = (path: string, content: string): void => {
   }
 };
 
-const replaceFile = (path: string, content: string): void => {
+export const replaceFile = (path: string, content: string): void => {
   const unique = Math.random().toString(36).slice(2);
   const temporaryPath = `${path}.${pid}-${unique}${SNAPSHOT_EXTENSION}`;
 
@@ -111,8 +112,8 @@ export const readStored = (
 };
 
 export const writeChanges = (
-  { path, owner }: SnapshotStore,
-  changes: [name: string, value: string][]
+  { path, owner }: NamedSnapshotStore,
+  changes: SnapshotChange[]
 ): void => {
   const { stored, problem } = readStored(path, owner);
 

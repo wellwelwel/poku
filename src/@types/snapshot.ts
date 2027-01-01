@@ -31,20 +31,51 @@ export type StoredSnapshots = {
   problem: string | undefined;
 };
 
+export type StoredText = {
+  isSame: boolean;
+  text: string | undefined;
+};
+
 export type SnapshotTake = {
-  value: string;
+  unsaved: string | undefined;
+};
+
+export type HeldSnapshotTake = SnapshotTake & {
   holders: Set<RetryScope | undefined>;
 };
 
-export type SnapshotStore = StoredSnapshots & {
+export type SnapshotChange = [name: string, value: string];
+
+export type SnapshotStore = {
+  owner: InProcessFile | undefined;
+  mode: SnapshotMode;
+  isOpen: boolean;
+  stored: Map<string, string>;
+  taken: Map<string, HeldSnapshotTake>;
+  captured: WeakMap<AssertionCaptureState, Map<string, SnapshotTake>>;
+  watched: WeakSet<RetryScope>;
+  save: (changes: SnapshotChange[]) => void;
+  onClose: () => void;
+};
+
+export type NamedSnapshotStore = SnapshotStore & {
   path: string;
   location: string;
-  mode: SnapshotMode;
-  owner: InProcessFile | undefined;
-  core: SnapshotCore;
-  taken: Map<string, SnapshotTake>;
-  captured: WeakMap<AssertionCaptureState, Map<string, string>>;
-  watched: WeakSet<RetryScope>;
+  problem: string | undefined;
+};
+
+export type SnapshotPlace = {
+  name: string;
+  path: string;
+  location: string;
+};
+
+export type SnapshotWords = {
+  failureTitle: (name: string) => string;
+  missing: (location: string) => string;
+  reused: (name: string) => string;
+  reusedAdvice: string;
+  print: (text: string) => string;
 };
 
 export type SnapshotFailure = {
