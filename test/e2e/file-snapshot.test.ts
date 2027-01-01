@@ -309,7 +309,7 @@ await describe('The path of a file', async () => {
         .map((path) => `it(() => ${take('text', path).slice(0, -1)});`)
         .join('\n'),
       { 'home.spec.html': 'text' },
-      '--updateSnapshot --exclude=home'
+      '--updateSnapshot --exclude=home.spec.html'
     );
 
     assert.strictEqual(exitCode, 1, 'Exit code');
