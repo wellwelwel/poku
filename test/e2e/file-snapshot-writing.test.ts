@@ -97,19 +97,19 @@ for (const isolation of ['process', 'none']) {
       await project.writeTest(
         'page',
         `assert.fileSnapshot('before', './pages/before.html');
-        await poku('${project.directory}/inner/page.test.${ext}', {
+        await poku('${project.directory}/inner/inner.test.${ext}', {
           noExit: true,
           isolation: 'none',
         });
         assert.fileSnapshot('after', './pages/after.html');`
       );
       await project.write(
-        `inner/page.test.${ext}`,
+        `inner/inner.test.${ext}`,
         `import { assert } from '../../../../../src/modules/index.js';
 
         assert.fileSnapshot('inner', './pages/inner.html');`
       );
-      await project.run(`--isolation=${isolation} --exclude=inner`);
+      await project.run(`--isolation=${isolation} --exclude=inner.test.${ext}`);
 
       assert.strictEqual(await project.read('pages/before.html'), 'before');
       assert.strictEqual(await project.read('pages/after.html'), 'after');
