@@ -11,6 +11,10 @@ import TabItem from '@theme/TabItem';
 Filter by path using **Regex** to match only the files that should be performed. <br />
 By default, **Poku** searches for _`.test.`_ and `.spec.` files, but you can customize it using the `filter` option.
 
+:::note
+Every file whose path matches is performed as a test, whatever its extension. Use [`exclude`](/docs/documentation/poku/options/exclude) to leave out the others, such as the ones stored by [`assert.fileSnapshot`](/docs/documentation/assert/file-snapshot).
+:::
+
 ## CLI
 
 ```bash

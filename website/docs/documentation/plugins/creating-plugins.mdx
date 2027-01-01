@@ -124,7 +124,7 @@ export const myPlugin = definePlugin({
 Only the first plugin in the `plugins` array that defines a `runner` hook will be used. Subsequent `runner` hooks are ignored.
 :::
 
-When the command runs a script that loads the test file, such as `['node', 'setup.mjs', file]`, that script has to remove itself from the arguments first. Otherwise, it's taken as the test file, and every test shares the same [`assert.snapshot`](/docs/documentation/assert/snapshot) file:
+When the command runs a script that loads the test file, such as `['node', 'setup.mjs', file]`, that script has to remove itself from the arguments first. Otherwise, it's taken as the test file, so every test shares the same [`assert.snapshot`](/docs/documentation/assert/snapshot) file, and the paths of [`assert.fileSnapshot`](/docs/documentation/assert/file-snapshot) start at its folder:
 
 ```js
 import { pathToFileURL } from 'node:url';

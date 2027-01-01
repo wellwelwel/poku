@@ -7,7 +7,7 @@ import { History } from '@site/src/components/History';
 
 # `updateSnapshot`
 
-Replaces the stored values that are different from the current ones and writes the new ones, for tests that use [`assert.snapshot`](/docs/documentation/assert/snapshot).
+Replaces the stored values that are different from the current ones and writes the new ones, for tests that use [`assert.snapshot`](/docs/documentation/assert/snapshot) or [`assert.fileSnapshot`](/docs/documentation/assert/file-snapshot).
 
 <History
   records={[
@@ -41,10 +41,11 @@ node run.test.js --updateSnapshot
 node test/users.test.js --updateSnapshot
 ```
 
-Each test file says how many snapshots it wrote and updated, and lists the ones it didn't use, which are kept:
+Each test file says how many snapshots it wrote and updated in each file, and lists the names of `assert.snapshot` that it didn't use, which are kept:
 
 ```txt
 ℹ Snapshots: 1 written, 2 updated › test/__snapshots__/users.test.ts.snap
+ℹ Snapshots: 1 updated › test/pages/home.html
 ℹ Snapshots not used in this run, kept › test/__snapshots__/users.test.ts.snap
   old users list
 ```
@@ -58,7 +59,7 @@ These messages are shown by the `poku` and `classic` [reporters](/docs/documenta
 <hr />
 
 :::caution
-The flag accepts every new and changed value as correct, including in CI. Update only the tests you changed and review the `.snap` files before committing them.
+The flag accepts every new and changed value as correct, including in CI. Update only the tests you changed and review the stored files before committing them.
 :::
 
 :::info

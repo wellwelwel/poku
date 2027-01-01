@@ -156,6 +156,10 @@ deno run npm:poku
     <td>📸 Compare values with the ones stored in a file</td>
   </tr>
   <tr>
+    <td><a href="https://poku.io/docs/documentation/assert/file-snapshot">assert.fileSnapshot</a></td>
+    <td>📄 Compare texts with files of their own</td>
+  </tr>
+  <tr>
     <td><a href="https://poku.io/docs/documentation/plugins/official/coverage">coverage</a></td>
     <td>☔️ Enable coverage collection</td>
   </tr>

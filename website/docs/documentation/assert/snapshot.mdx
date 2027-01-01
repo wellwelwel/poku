@@ -126,7 +126,7 @@ for (const language of ['en', 'pt']) {
 
 A value is stored as the text that any assertion prints for it when it fails. Only this text is compared, so what doesn't show in the `.snap` file isn't tested.
 
-A text of several lines, such as HTML or the output of a command, keeps its lines, unless it's inside an object. What can't be seen in it, such as a color, shows as an escape.
+A text of several lines, such as HTML or the output of a command, keeps its lines, unless it's inside an object. What can't be seen in it, such as a color, shows as an escape. To store it in a file with its own extension, use [`assert.fileSnapshot`](/docs/documentation/assert/file-snapshot).
 
 ### Values that change on each run
 
