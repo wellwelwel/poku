@@ -62,9 +62,8 @@ export const saveTo = (
 const saveChanges = ({ stored, taken, save }: SnapshotStore): void => {
   const changes: SnapshotChange[] = [];
 
-  for (const [name, { unsaved }] of taken)
-    if (unsaved !== undefined && stored.get(name) !== unsaved)
-      changes.push([name, unsaved]);
+  for (const [name, { value }] of taken)
+    if (stored.get(name) !== value) changes.push([name, value]);
 
   if (changes.length > 0) save(changes);
 };

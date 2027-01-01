@@ -77,7 +77,7 @@ It passes, fails, and writes [in the same situations as `assert.snapshot`](/docs
 ## Choosing Paths
 
 - A relative path starts at the folder of the test file, no matter where you run **Poku** or which helper makes the call. Folders that don't exist are created.
-- Using a path again in the same test file passes with the same text and fails with a different one, unless the test changes or removes the stored file in between.
+- Using a path again in the same test file passes with the same text and fails with a different one. Without `--updateSnapshot`, this holds only while the test doesn't change or remove the stored file in between.
 - Don't share a path between test files. When they store different texts, the last one to finish wins, and the other one fails in the next run.
 - A path with `.test.` or `.spec.` is refused, because the file would run as a test. So is one that ends in `.snap`, which belongs to `assert.snapshot`.
 

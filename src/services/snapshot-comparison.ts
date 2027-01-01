@@ -87,9 +87,7 @@ export const createComparison = (core: SnapshotCore, words: SnapshotWords) => {
     stored: StoredText
   ): SnapshotFailure | undefined => {
     const { name } = place;
-    const { isSame, text } = stored;
-    const take = findTaken(store, name);
-    const first = take && (take.unsaved ?? (isSame ? actual : text));
+    const first = findTaken(store, name);
     const failure =
       first === undefined
         ? compareWithStored(store, place, actual, stored, words)
@@ -97,16 +95,16 @@ export const createComparison = (core: SnapshotCore, words: SnapshotWords) => {
 
     if (failure) return failure;
 
-    const unsaved = isSame ? undefined : actual;
+    const value = stored.isSame ? stored.text : actual;
     const capture = peekAssertionCapture();
 
     if (!capture) {
-      keepTaken(store, name, unsaved);
+      if (value !== undefined) keepTaken(store, name, value);
       processAssert(() => {}, { message: name });
       return;
     }
 
-    noteTaken(store, capture, name, unsaved);
+    if (value !== undefined) noteTaken(store, capture, name, value);
     deferToCapture(capture, () => {
       const lateFailure = settle(store, place, actual, stored);
 
