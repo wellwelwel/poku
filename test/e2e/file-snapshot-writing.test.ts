@@ -92,6 +92,28 @@ for (const isolation of ['process', 'none']) {
       );
     });
 
+    await it('leaves nothing behind when it stops in the middle', async () => {
+      const { exitCode, output } = await runBody(
+        `import fs from 'node:fs';
+
+        const { writeFileSync } = fs;
+
+        fs.writeFileSync = (path, text, options) => {
+          writeFileSync(path, text.slice(0, 1), options);
+
+          throw new Error('the disk is full');
+        };
+
+        assert.fileSnapshot('first', './pages/first.html');`
+      );
+
+      assert.strictEqual(exitCode, 1, 'Exit code');
+      assert.match(output, /✘ Snapshots not written to .+: the disk is full/);
+      assert.deepStrictEqual(await readdir(`${project.directory}/pages`), [
+        'stored.html',
+      ]);
+    });
+
     await it('goes to the folder of the test file that is running', async () => {
       await project.remove();
       await project.writeTest(
