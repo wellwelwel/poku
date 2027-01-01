@@ -13,28 +13,54 @@ import {
   parseSnapshotFile,
   printSnapshotFile,
 } from '../parsers/snapshot-format.js';
-import { explainRefusal, isMissing } from './snapshot-access.js';
+import {
+  explainRefusal,
+  isAlreadyThere,
+  isMissing,
+} from './snapshot-access.js';
 import { findTestPath } from './snapshot-test-file.js';
 
 const { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } = fs;
 
-const writeWithFolder = (path: string, content: string): void => {
+const createTemporaryFile = (path: string, content: string): string => {
+  let index = 0;
+
+  while (true) {
+    const temporaryPath = `${path}.${pid}-${index}${SNAPSHOT_EXTENSION}`;
+
+    try {
+      writeFileSync(temporaryPath, content, { flag: 'wx' });
+
+      return temporaryPath;
+    } catch (error) {
+      if (isAlreadyThere(error)) {
+        index++;
+        continue;
+      }
+
+      if (!isMissing(error)) rmSync(temporaryPath, { force: true });
+
+      throw error;
+    }
+  }
+};
+
+const createWithFolder = (path: string, content: string): string => {
   try {
-    writeFileSync(path, content);
+    return createTemporaryFile(path, content);
   } catch (error) {
     if (!isMissing(error)) throw error;
 
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, content);
+
+    return createTemporaryFile(path, content);
   }
 };
 
 export const replaceFile = (path: string, content: string): void => {
-  const unique = Math.random().toString(36).slice(2);
-  const temporaryPath = `${path}.${pid}-${unique}${SNAPSHOT_EXTENSION}`;
+  const temporaryPath = createWithFolder(path, content);
 
   try {
-    writeWithFolder(temporaryPath, content);
     renameSync(temporaryPath, path);
   } catch (error) {
     rmSync(temporaryPath, { force: true });
