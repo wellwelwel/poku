@@ -45,9 +45,9 @@ Each test file says how many snapshots it wrote and updated in each file, and li
 
 ```txt
 ℹ Snapshots: 1 written, 2 updated › test/__snapshots__/users.test.ts.snap
-ℹ Snapshots: 1 updated › test/pages/home.html
 ℹ Snapshots not used in this run, kept › test/__snapshots__/users.test.ts.snap
   old users list
+ℹ Snapshots: 1 updated › test/pages/home.html
 ```
 
 The list doesn't appear when only part of the tests runs (`--testNamePattern`, `--testSkipPattern`, or `--only`), when something in the test file fails, or when it no longer takes any snapshot. In this last case, delete its `.snap` file by hand.
