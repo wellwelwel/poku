@@ -1,5 +1,29 @@
 # Changelog
 
+## [4.7.0](https://github.com/wellwelwel/poku/compare/v4.6.1...v4.7.0) (2027-01-01)
+
+
+### Features
+
+* **assert:** support snapshots ([#1169](https://github.com/wellwelwel/poku/issues/1169)) ([dde93da](https://github.com/wellwelwel/poku/commit/dde93da50c39565b839b86dcecaf2649e89f5614))
+* **assert:** support snapshots in files of their own ([16477e7](https://github.com/wellwelwel/poku/commit/16477e741e0cd729512776f45e4fb5d4e99de2d2))
+
+
+### Bug Fixes
+
+* **assert:** ask for a permission of Deno only when Deno refuses ([61f5ab4](https://github.com/wellwelwel/poku/commit/61f5ab4c9f10b4cc8cc1c601e939050a06065071))
+* **assert:** compare a path used again with what its file has by then ([eac4084](https://github.com/wellwelwel/poku/commit/eac408401acca31a3c3bdf60a38e9160685b5004))
+* **assert:** keep nested `toJSON()` errors from hanging a failed assertion ([6c566a9](https://github.com/wellwelwel/poku/commit/6c566a94b881dd7b5b7b01e30b98d5f4d2514c6b))
+* **assert:** keep the links and permissions of updated snapshots ([ea4d266](https://github.com/wellwelwel/poku/commit/ea4d266bdc5fc44f08c5216efdba16adaa169f31))
+* **assert:** print values correctly in snapshots and comparisons ([#1172](https://github.com/wellwelwel/poku/issues/1172)) ([fc5ee7e](https://github.com/wellwelwel/poku/commit/fc5ee7ef8268b8093d4c1e372e4a846adbaa49a2))
+* **assert:** refuse file snapshots outside the folder where Poku runs ([ddcc660](https://github.com/wellwelwel/poku/commit/ddcc66092caa94980bda59e09f89b55bd4a808ab))
+* **assert:** write the snapshots of several workers when a test mocks `Math.random()` ([e0233ae](https://github.com/wellwelwel/poku/commit/e0233ae352725c748652006b61a98f949e396630))
+
+
+### Performance Improvements
+
+* **assert:** take the first snapshot of a test file faster on Node.js and Bun ([aa68f9f](https://github.com/wellwelwel/poku/commit/aa68f9f44a700c9fd703f6914cd12209266b13e9))
+
 ## [4.6.1](https://github.com/wellwelwel/poku/compare/v4.6.0...v4.6.1) (2026-12-30)
 
 
